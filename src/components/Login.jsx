@@ -14,7 +14,7 @@ import { ref, query, orderByChild, equalTo, get } from 'firebase/database';
 import { useAuth } from '../context/AuthContext';
 
 export default function Login() {
-  const [uid, setUid] = useState('');
+  const [userid, setUid] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -28,7 +28,7 @@ export default function Login() {
 
     try {
       const personilRef = ref(db, 'data_personil');
-      const q = query(personilRef, orderByChild('uid'), equalTo(uid.trim()));
+      const q = query(personilRef, orderByChild('userid'), equalTo(userid.trim()));
       const snapshot = await get(q);
 
       if (!snapshot.exists()) {
@@ -106,7 +106,7 @@ export default function Login() {
               fullWidth
               label="UID (ID Personil)"
               placeholder="Masukkan ID Anda"
-              value={uid}
+              value={userid}
               onChange={(e) => setUid(e.target.value)}
               required
               sx={{ mb: 2 }}
