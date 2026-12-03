@@ -10,9 +10,12 @@ import MenuIcon from '@mui/icons-material/Menu';
 import PersonAddAltIcon from '@mui/icons-material/PersonAddAlt';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import { useAuth } from '../context/AuthContext';
-
+import StorefrontIcon from '@mui/icons-material/Storefront';
+import EventAvailableIcon from '@mui/icons-material/EventAvailable';  // ← TAMBAH
 const menuItems = [
+    { path: '/input-absen', label: 'Absen', icon: <EventAvailableIcon /> },
     { path: '/input-po', label: 'Input PO', icon: <ReceiptLongIcon /> },
+    { path: '/input-posm', label: 'Input POSM', icon: <StorefrontIcon /> },
     { path: '/add-user', label: 'Tambah Personil', icon: <PersonAddAltIcon /> },
 ];
 
