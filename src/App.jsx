@@ -10,6 +10,7 @@ import InputPOSM from './components/InputPOSM';
 import InputAbsen from './components/InputAbsen';
 import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
+import InputKompensasi from './components/InputKompensasi';  // ← TAMBAH
 
 const indomilkTheme = createTheme({
     palette: {
@@ -90,6 +91,11 @@ function App() {
                         <Route path="/input-absen" element={
                             <ProtectedRoute>
                                 <Layout><InputAbsen /></Layout>
+                            </ProtectedRoute>
+                        } />
+                        <Route path="/input-kompensasi" element={
+                            <ProtectedRoute>
+                                <Layout><InputKompensasi /></Layout>
                             </ProtectedRoute>
                         } />
                         <Route path="/" element={<Navigate to="/input-po" replace />} />

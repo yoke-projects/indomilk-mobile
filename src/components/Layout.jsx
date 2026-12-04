@@ -9,13 +9,15 @@ import LogoutIcon from '@mui/icons-material/Logout';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import StorefrontIcon from '@mui/icons-material/Storefront';
 import EventAvailableIcon from '@mui/icons-material/EventAvailable';
+// ✅ PERBAIKAN: nama import = MonetizationOnIcon (sama dengan yang dipakai di bawah)
+import MonetizationOnIcon from '@mui/icons-material/MonetizationOn';
 import { useAuth } from '../context/AuthContext';
 
-// ✅ HAPUS menu User, urutan: Absen, PO, POSM
 const menuItems = [
     { path: '/input-absen', label: 'Absen', icon: <EventAvailableIcon /> },
     { path: '/input-po', label: 'PO', icon: <ReceiptLongIcon /> },
     { path: '/input-posm', label: 'POSM', icon: <StorefrontIcon /> },
+    { path: '/input-kompensasi', label: 'Kompensasi', icon: <MonetizationOnIcon /> },
 ];
 
 export default function Layout({ children }) {
@@ -73,7 +75,6 @@ export default function Layout({ children }) {
                     justifyContent: 'center',
                     textAlign: 'center',
                 }}>
-                    {/* Avatar + Nama di tengah */}
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
                         <Avatar sx={{
                             bgcolor: '#0054A6',
@@ -85,16 +86,11 @@ export default function Layout({ children }) {
                         }}>
                             {user?.nama?.charAt(0).toUpperCase() || 'U'}
                         </Avatar>
-                        <Typography sx={{
-                            fontSize: 14,
-                            fontWeight: 700,
-                            color: '#1A1A1A',
-                        }}>
+                        <Typography sx={{ fontSize: 14, fontWeight: 700, color: '#1A1A1A' }}>
                             {user?.nama || 'User'}
                         </Typography>
                     </Box>
 
-                    {/* Role + Area di tengah */}
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                         <Chip
                             label={user?.role || '-'}
@@ -115,11 +111,7 @@ export default function Layout({ children }) {
                 </Box>
 
                 {/* Tombol Logout di pojok kanan atas */}
-                <Box sx={{
-                    position: 'absolute',
-                    top: 12,
-                    right: 12,
-                }}>
+                <Box sx={{ position: 'absolute', top: 12, right: 12 }}>
                     <IconButton
                         onClick={logout}
                         size="small"
