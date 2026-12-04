@@ -301,7 +301,7 @@ export default function InputKompensasi() {
             <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
                 <Card sx={{ flex: 1, borderRadius: 2, border: '1px solid #E8ECF1', p: 1.5, textAlign: 'center' }}>
                     <Typography sx={{ fontSize: 20, fontWeight: 800, color: BLUE }}>{stats.eligible}</Typography>
-                    <Typography sx={{ fontSize: 10, color: '#8B95A5' }}>PO eligible</Typography>
+                    <Typography sx={{ fontSize: 10, color: '#8B95A5' }}>PO</Typography>
                 </Card>
                 <Card sx={{ flex: 1, borderRadius: 2, border: '1px solid #D1FAE5', p: 1.5, textAlign: 'center', bgcolor: '#F0FDF4' }}>
                     <Typography sx={{ fontSize: 20, fontWeight: 800, color: GREEN }}>{stats.sudah}</Typography>
