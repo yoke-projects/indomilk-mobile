@@ -391,32 +391,7 @@ const Upload = ({ field, label }) => (
                 />
             </label>
 
-            {/* Tombol Galeri */}
-            <label style={{
-                flex: 1,
-                border: '2px dashed #D1D5DB',
-                background: '#F9FAFB',
-                color: '#0054A6',
-                borderRadius: 12,
-                padding: '10px 8px',
-                fontSize: 11,
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 4,
-                transition: 'all 0.2s',
-            }}>
-                🖼️ Galeri
-                <input
-                    type="file"
-                    hidden
-                    accept="image/*"
-                    onChange={(e) => handleFile(e, field)}
-                />
-            </label>
+            
         </Box>
 
         {uploading[field] !== undefined && (
