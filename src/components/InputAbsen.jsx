@@ -2,16 +2,15 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
     TextField, CircularProgress, Alert, Box, Typography,
-    Card, CardContent, Divider, Stack, Chip,
-    List, ListItem, ListItemSecondaryAction, FormControlLabel,
-    Radio, RadioGroup, FormControl, Dialog, DialogContent, DialogTitle, IconButton,
-    Button, ToggleButton, ToggleButtonGroup, Grid, Paper
+    Card, CardContent, Chip, IconButton, Dialog, DialogContent,
+    DialogTitle, Button, FormControlLabel, Checkbox, Divider,
+    ToggleButton, ToggleButtonGroup, Grid, Radio, RadioGroup, FormControl
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import ZoomInIcon from '@mui/icons-material/ZoomIn';
-import MyLocationIcon from '@mui/icons-material/MyLocation';
-import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import EditIcon from '@mui/icons-material/Edit';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import PendingIcon from '@mui/icons-material/Pending';
 import SickIcon from '@mui/icons-material/Sick';
 import ViewListIcon from '@mui/icons-material/ViewList';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
@@ -19,8 +18,8 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import ClearIcon from '@mui/icons-material/Clear';
-import EditIcon from '@mui/icons-material/Edit';
-import GpsFixedIcon from '@mui/icons-material/GpsFixed';
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import MyLocationIcon from '@mui/icons-material/MyLocation';
 import { db } from '../firebase';
 import { ref, push, set, query, orderByChild, equalTo, get } from 'firebase/database';
 import { useAuth } from '../context/AuthContext';
@@ -29,19 +28,28 @@ import { uploadToCloudinary } from '../utils/cloudinary';
 /* ================= HELPER TANGGAL & WAKTU ================= */
 const pad = (n) => String(n).padStart(2, '0');
 const toDMY = (date) => {
-    const d = date.getDate().toString().padStart(2, '0');
-    const m = (date.getMonth() + 1).toString().padStart(2, '0');
-    const y = date.getFullYear();
-    return `${d}/${m}/${y}`;
+    if (!date) return '-';
+    if (date instanceof Date && !isNaN(date)) {
+        return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+    }
+    if (typeof date === 'string') {
+        if (/^\d{2}\/\d{2}\/\d{4}$/.test(date)) return date;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+            const [y, m, d] = date.split('-');
+            return `${d}/${m}/${y}`;
+        }
+    }
+    return String(date);
 };
 const toISODate = (date) => {
-    const y = date.getFullYear();
-    const m = (date.getMonth() + 1).toString().padStart(2, '0');
-    const d = date.getDate().toString().padStart(2, '0');
-    return `${y}-${m}-${d}`;
+    if (!date) return '';
+    const d = date instanceof Date ? date : new Date(date);
+    if (isNaN(d)) return '';
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 const parseDMY = (str) => {
     if (!str) return null;
+    if (str instanceof Date) return isNaN(str) ? null : str;
     const parts = String(str).split('/');
     if (parts.length !== 3) return null;
     const d = parseInt(parts[0], 10);
@@ -89,7 +97,7 @@ const cardStyle = {
     borderRadius: 3,
     border: '1px solid #E8ECF1',
     boxShadow: '0 2px 12px rgba(0,0,0,0.04)',
-    mb: 2,
+    mb: 1.5,
 };
 
 const sectionTitleStyle = {
@@ -104,24 +112,16 @@ const sectionTitleStyle = {
 
 const tfStyle = {
     mb: 1.5,
-    '& .MuiOutlinedInput-root': {
-        fontSize: 13,
-        borderRadius: 2,
-        bgcolor: 'white',
-    },
+    '& .MuiOutlinedInput-root': { fontSize: 13, borderRadius: 2, bgcolor: 'white' },
     '& .MuiInputLabel-root': { fontSize: 11, color: '#8B95A5' },
     '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E8ECF1' },
     '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: BLUE },
     '& .Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: BLUE, borderWidth: 2 },
 };
 
-const tfDisabledStyle = {
+const tfDisabled = {
     mb: 1.5,
-    '& .MuiOutlinedInput-root': {
-        fontSize: 13,
-        borderRadius: 2,
-        bgcolor: '#F9FAFB',
-    },
+    '& .MuiOutlinedInput-root': { fontSize: 13, borderRadius: 2, bgcolor: '#F9FAFB' },
     '& .MuiInputBase-input.Mui-disabled': {
         color: '#1A1A1A !important',
         WebkitTextFillColor: '#1A1A1A !important',
@@ -179,11 +179,13 @@ export default function InputAbsen() {
     const [filterTanggalDari, setFilterTanggalDari] = useState('');
     const [filterTanggalSampai, setFilterTanggalSampai] = useState('');
     const [filterOpen, setFilterOpen] = useState(false);
+    const [statusFilter, setStatusFilter] = useState('all');
     const [calendarDate, setCalendarDate] = useState(new Date());
     const [selectedDate, setSelectedDate] = useState(null);
 
     const isEditMode = editingId !== null;
 
+    /* ---------- FETCH RIWAYAT ---------- */
     const fetchUserAbsen = async () => {
         setLoadingList(true);
         try {
@@ -191,13 +193,14 @@ export default function InputAbsen() {
             if (!uid) return;
             const snap = await get(query(ref(db, 'absen_data'), orderByChild('userid'), equalTo(uid)));
             const list = snap.exists() ? Object.keys(snap.val()).map(k => ({ id: k, ...snap.val()[k] })) : [];
-            list.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+            list.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
             setAbsenList(list);
         } catch (e) { console.error(e); }
         finally { setLoadingList(false); }
     };
     useEffect(() => { if (view === 'list') fetchUserAbsen(); }, [view, user]);
 
+    /* ---------- FILTERED LIST ---------- */
     const filteredAbsen = useMemo(() => {
         return absenList.filter(a => {
             const tgl = parseDMY(a.tanggal);
@@ -215,6 +218,7 @@ export default function InputAbsen() {
         });
     }, [absenList, filterTanggalDari, filterTanggalSampai]);
 
+    /* ---------- CALENDAR DATA ---------- */
     const calendarData = useMemo(() => {
         const map = {};
         filteredAbsen.forEach(a => {
@@ -277,7 +281,6 @@ export default function InputAbsen() {
     const handleStatusMasuk = (value) => {
         const newData = { ...formData, statusAbsenMasuk: value };
         if (value === 'Absen In') {
-            // Auto-fill jam & lokasi, TAPI user masih bisa edit manual
             newData.jamAbsenMasuk = getJamSekarang();
             setTimeout(() => getLokasi('masuk'), 100);
         } else {
@@ -300,7 +303,8 @@ export default function InputAbsen() {
     };
 
     const handleFile = async (e, key) => {
-        const f = e.target.files[0]; if (!f) return;
+        const f = e.target.files[0];
+        if (!f) return;
         if (!f.type.startsWith('image/')) return setMessage({ type: 'error', text: 'File harus gambar.' });
         if (f.size > 10 * 1024 * 1024) return setMessage({ type: 'error', text: 'Maksimal 10MB.' });
         setUploading(p => ({ ...p, [key]: 0 }));
@@ -314,16 +318,19 @@ export default function InputAbsen() {
     };
     const delImage = (key) => setFormData(p => ({ ...p, [key]: '' }));
 
+    /* ---------- EDIT ---------- */
     const onEdit = (absen) => {
         setEditingId(absen.id);
         setFormData({ ...absen });
-        setView('form'); setMessage({ type: '', text: '' });
+        setView('form');
+        setMessage({ type: '', text: '' });
     };
 
     const onNew = () => {
         setEditingId(null);
         setFormData(getInitialFormData(user));
-        setView('form'); setMessage({ type: '', text: '' });
+        setView('form');
+        setMessage({ type: '', text: '' });
     };
 
     const onSubmit = async (e) => {
@@ -354,107 +361,115 @@ export default function InputAbsen() {
         finally { setLoadingSubmit(false); }
     };
 
-   /* ---------- UPLOAD WIDGET (KAMERA + GALERI) ---------- */
-const Upload = ({ field, label }) => (
-    <Box sx={{ mb: 1.5 }}>
-        <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 0.75, textAlign: 'center' }}>
-            {label}
-        </Typography>
-
-        {/* Dua tombol: Kamera & Galeri */}
-        <Box sx={{ display: 'flex', gap: 1, mb: 1 }}>
-            {/* Tombol Kamera */}
-            <label style={{
-                flex: 1,
-                border: '2px dashed #D1D5DB',
-                background: '#F9FAFB',
-                color: '#0054A6',
-                borderRadius: 12,
-                padding: '10px 8px',
-                fontSize: 11,
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 4,
-                transition: 'all 0.2s',
-            }}>
-                📷 Kamera
-                <input
-                    type="file"
-                    hidden
-                    accept="image/*"
-                    capture="environment"
-                    onChange={(e) => handleFile(e, field)}
-                />
-            </label>
-
-            
-        </Box>
-
-        {uploading[field] !== undefined && (
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, mb: 1 }}>
-                <CircularProgress size={14} sx={{ color: '#0054A6' }} />
-                <Typography sx={{ fontSize: 10, color: '#0054A6' }}>Upload {uploading[field]}%</Typography>
+    /* ---------- UPLOAD WIDGET (Kamera + Galeri) ---------- */
+    const Upload = ({ field, label }) => (
+        <Box sx={{ mb: 1.5 }}>
+            <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 0.75, textAlign: 'center' }}>
+                {label}
+            </Typography>
+            <Box sx={{ display: 'flex', gap: 1, mb: 1 }}>
+                <label style={{
+                    flex: 1,
+                    border: '2px dashed #D1D5DB',
+                    background: '#F9FAFB',
+                    color: BLUE,
+                    borderRadius: 12,
+                    padding: '10px 8px',
+                    fontSize: 11,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 4,
+                }}>
+                    Kamera
+                    <input type="file" hidden accept="image/*" capture="environment" onChange={(e) => handleFile(e, field)} />
+                </label>
+                <label style={{
+                    flex: 1,
+                    border: '2px dashed #D1D5DB',
+                    background: '#F9FAFB',
+                    color: BLUE,
+                    borderRadius: 12,
+                    padding: '10px 8px',
+                    fontSize: 11,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 4,
+                }}>
+                    Galeri
+                    <input type="file" hidden accept="image/*" onChange={(e) => handleFile(e, field)} />
+                </label>
             </Box>
-        )}
 
-        {/* Preview Foto */}
-        {formData[field] && (
-            <Box sx={{
-                position: 'relative',
-                borderRadius: 2,
-                overflow: 'hidden',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
-                maxWidth: 200,
-                mx: 'auto',
-                border: '1px solid #E8ECF1',
-                cursor: 'pointer',
-            }}
-                onClick={() => setPreviewImage(formData[field])}>
-                <img src={formData[field]} alt={label} style={{ width: '100%', maxHeight: 120, objectFit: 'cover', display: 'block' }} />
-                <Box sx={{ position: 'absolute', top: 4, right: 4, display: 'flex', gap: 0.5 }}>
-                    <Box sx={{
-                        background: 'rgba(0,84,166,0.9)',
-                        color: '#fff',
-                        borderRadius: 1,
-                        padding: '4px 6px',
-                        fontSize: 10,
-                        fontWeight: 600,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 0.3,
-                    }}>
-                        <ZoomInIcon sx={{ fontSize: 12 }} /> Lihat
-                    </Box>
-                    <button type="button" onClick={(e) => { e.stopPropagation(); delImage(field); }}
-                        style={{
-                            background: 'rgba(239,68,68,0.9)',
+            {uploading[field] !== undefined && (
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, mb: 1 }}>
+                    <CircularProgress size={14} sx={{ color: BLUE }} />
+                    <Typography sx={{ fontSize: 10, color: BLUE }}>Upload {uploading[field]}%</Typography>
+                </Box>
+            )}
+
+            {formData[field] && (
+                <Box
+                    sx={{
+                        position: 'relative',
+                        borderRadius: 2,
+                        overflow: 'hidden',
+                        boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
+                        maxWidth: 200,
+                        mx: 'auto',
+                        border: '1px solid #E8ECF1',
+                        cursor: 'pointer',
+                    }}
+                    onClick={() => setPreviewImage(formData[field])}
+                >
+                    <img src={formData[field]} alt={label} style={{ width: '100%', maxHeight: 120, objectFit: 'cover', display: 'block' }} />
+                    <Box sx={{ position: 'absolute', top: 4, right: 4, display: 'flex', gap: 0.5 }}>
+                        <Box sx={{
+                            background: 'rgba(0,84,166,0.9)',
                             color: '#fff',
-                            border: 'none',
                             borderRadius: 1,
                             padding: '4px 6px',
                             fontSize: 10,
                             fontWeight: 600,
-                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 0.3,
                         }}>
-                        Hapus
-                    </button>
+                            <ZoomInIcon sx={{ fontSize: 12 }} /> Lihat
+                        </Box>
+                        <button type="button" onClick={(e) => { e.stopPropagation(); delImage(field); }}
+                            style={{
+                                background: 'rgba(239,68,68,0.9)',
+                                color: '#fff',
+                                border: 'none',
+                                borderRadius: 1,
+                                padding: '4px 6px',
+                                fontSize: 10,
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                            }}>
+                            Hapus
+                        </button>
+                    </Box>
                 </Box>
-            </Box>
-        )}
-    </Box>
-);
+            )}
+        </Box>
+    );
 
     /* ---------- STATUS CHIP ---------- */
     const StatusChip = ({ value, size = 'small' }) => {
-        if (!value) return <Chip label="-" size={size} sx={{ fontSize: 10 }} />;
+        if (!value) return <Chip label="-" size={size} sx={{ fontSize: 10, height: 22 }} />;
         const v = value.toLowerCase().trim();
-        if (v.includes('absen')) return <Chip icon={<CheckCircleIcon sx={{ fontSize: 14 }} />} label={value} size={size} sx={{ fontSize: 10, bgcolor: '#D1FAE5', color: '#065F46', fontWeight: 600, borderRadius: 2 }} />;
-        if (v.includes('sakit')) return <Chip icon={<SickIcon sx={{ fontSize: 14 }} />} label={value} size={size} sx={{ fontSize: 10, bgcolor: '#FEF3C7', color: '#92400E', fontWeight: 600, borderRadius: 2 }} />;
-        return <Chip label={value} size={size} sx={{ fontSize: 10 }} />;
+        if (v.includes('absen')) return <Chip icon={<CheckCircleIcon sx={{ fontSize: 14 }} />} label={value} size={size} sx={{ fontSize: 10, height: 22, bgcolor: '#D1FAE5', color: '#065F46', fontWeight: 600, borderRadius: 2 }} />;
+        if (v.includes('sakit')) return <Chip icon={<SickIcon sx={{ fontSize: 14 }} />} label={value} size={size} sx={{ fontSize: 10, height: 22, bgcolor: '#FEF3C7', color: '#92400E', fontWeight: 600, borderRadius: 2 }} />;
+        return <Chip label={value} size={size} sx={{ fontSize: 10, height: 22 }} />;
     };
 
     /* ---------- CALENDAR HELPERS ---------- */
@@ -494,7 +509,7 @@ const Upload = ({ field, label }) => (
     if (view === 'list') {
         return (
             <Box>
-                <Box sx={{ mb: 3 }}>
+                <Box sx={{ mb: 2 }}>
                     <Typography sx={{ fontSize: 20, fontWeight: 800, color: '#1A1A1A', mb: 0.5 }}>Riwayat Absen</Typography>
                     <Typography sx={{ fontSize: 12, color: '#8B95A5' }}>Kelola absensi harian Anda</Typography>
                 </Box>
@@ -536,11 +551,7 @@ const Upload = ({ field, label }) => (
                                 fontSize: 12,
                                 px: 2,
                                 borderRadius: 2,
-                                '&.Mui-selected': {
-                                    bgcolor: BLUE_SOFT,
-                                    color: BLUE,
-                                    fontWeight: 600,
-                                },
+                                '&.Mui-selected': { bgcolor: BLUE_SOFT, color: BLUE, fontWeight: 600 },
                             },
                         }}
                     >
@@ -549,6 +560,7 @@ const Upload = ({ field, label }) => (
                     </ToggleButtonGroup>
                 </Box>
 
+                {/* Filter */}
                 <Card sx={cardStyle}>
                     <CardContent sx={{ p: 2 }}>
                         <Button
@@ -565,36 +577,14 @@ const Upload = ({ field, label }) => (
                             <Box sx={{ mt: 1.5 }}>
                                 <Grid container spacing={1.5} alignItems="center">
                                     <Grid size={6}>
-                                        <TextField
-                                            type="date"
-                                            value={filterTanggalDari}
-                                            onChange={(e) => setFilterTanggalDari(e.target.value)}
-                                            size="small"
-                                            fullWidth
-                                            sx={{
-                                                '& .MuiOutlinedInput-root': { fontSize: 12, borderRadius: 2 },
-                                                '& .MuiInputLabel-root': { fontSize: 11 },
-                                            }}
-                                            InputLabelProps={{ shrink: true }}
-                                            inputProps={{ style: { fontSize: 12, padding: '10px 12px' } }}
-                                            placeholder="Dari"
-                                        />
+                                        <TextField type="date" value={filterTanggalDari} onChange={(e) => setFilterTanggalDari(e.target.value)} size="small" fullWidth
+                                            sx={{ '& .MuiOutlinedInput-root': { fontSize: 12, borderRadius: 2 }, '& .MuiInputLabel-root': { fontSize: 11 } }}
+                                            InputLabelProps={{ shrink: true }} inputProps={{ style: { fontSize: 12, padding: '10px 12px' } }} placeholder="Dari" />
                                     </Grid>
                                     <Grid size={6}>
-                                        <TextField
-                                            type="date"
-                                            value={filterTanggalSampai}
-                                            onChange={(e) => setFilterTanggalSampai(e.target.value)}
-                                            size="small"
-                                            fullWidth
-                                            sx={{
-                                                '& .MuiOutlinedInput-root': { fontSize: 12, borderRadius: 2 },
-                                                '& .MuiInputLabel-root': { fontSize: 11 },
-                                            }}
-                                            InputLabelProps={{ shrink: true }}
-                                            inputProps={{ style: { fontSize: 12, padding: '10px 12px' } }}
-                                            placeholder="Sampai"
-                                        />
+                                        <TextField type="date" value={filterTanggalSampai} onChange={(e) => setFilterTanggalSampai(e.target.value)} size="small" fullWidth
+                                            sx={{ '& .MuiOutlinedInput-root': { fontSize: 12, borderRadius: 2 }, '& .MuiInputLabel-root': { fontSize: 11 } }}
+                                            InputLabelProps={{ shrink: true }} inputProps={{ style: { fontSize: 12, padding: '10px 12px' } }} placeholder="Sampai" />
                                     </Grid>
                                     <Grid size={12}>
                                         <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
@@ -624,9 +614,7 @@ const Upload = ({ field, label }) => (
                             <Box sx={{ mb: 1 }}>
                                 <Grid container spacing={0.5} sx={{ mb: 0.5 }}>
                                     {['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map(d => (
-                                        <Grid size={12/7} key={d}>
-                                            <Typography sx={{ fontSize: 10, fontWeight: 700, color: '#8B95A5', textAlign: 'center', py: 0.5 }}>{d}</Typography>
-                                        </Grid>
+                                        <Grid size={12/7} key={d}><Typography sx={{ fontSize: 10, fontWeight: 700, color: '#8B95A5', textAlign: 'center', py: 0.5 }}>{d}</Typography></Grid>
                                     ))}
                                 </Grid>
 
@@ -653,15 +641,9 @@ const Upload = ({ field, label }) => (
                                                     <Box
                                                         onClick={() => handleDateClick(day)}
                                                         sx={{
-                                                            height: 50,
-                                                            bgcolor: bgColor,
-                                                            borderRadius: 1.5,
-                                                            display: 'flex',
-                                                            flexDirection: 'column',
-                                                            alignItems: 'center',
-                                                            justifyContent: 'center',
-                                                            cursor: 'pointer',
-                                                            border: isToday ? '2px solid ' + BLUE : '1px solid #E8ECF1',
+                                                            height: 50, bgcolor: bgColor, borderRadius: 1.5,
+                                                            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                                                            cursor: 'pointer', border: isToday ? '2px solid ' + BLUE : '1px solid #E8ECF1',
                                                             transition: 'all 0.2s',
                                                             '&:hover': { transform: 'scale(1.05)', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }
                                                         }}
@@ -729,45 +711,59 @@ const Upload = ({ field, label }) => (
                         </CardContent>
                     </Card>
                 ) : (
-                    <List sx={{ bgcolor: 'transparent' }}>
-                        {filteredAbsen.map((absen) => {
-                            const statusMasuk = absen.statusAbsenMasuk || '-';
-                            const statusPulang = absen.statusAbsenPulang || 'Belum Absen';
-                            const isBelumOut = statusPulang === 'Belum Absen' || !statusPulang;
-                            const isOutAbsen = String(statusPulang).toLowerCase().includes('absen');
-                            const isOutSakit = String(statusPulang).toLowerCase().includes('sakit');
-                            const chipOutStyle = isBelumOut
-                                ? { bgcolor: '#FEF3C7', color: '#92400E', fontWeight: 600 }
-                                : isOutSakit
-                                    ? { bgcolor: '#FEE2E2', color: '#991B1B', fontWeight: 600 }
-                                    : { bgcolor: '#D1FAE5', color: '#065F46', fontWeight: 600 };
+                    filteredAbsen.map((absen) => {
+                        const statusMasuk = absen.statusAbsenMasuk || '-';
+                        const statusPulang = absen.statusAbsenPulang || 'Belum Absen';
+                        const isBelumOut = statusPulang === 'Belum Absen' || !statusPulang;
+                        const isOutSakit = String(statusPulang).toLowerCase().includes('sakit');
 
-                            return (
-                                <Card key={absen.id} sx={{ ...cardStyle, mb: 1.5 }}>
-                                    <ListItem sx={{ py: 1.5, px: 2 }}>
-                                        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                                            <Typography sx={{ fontSize: 14, fontWeight: 700, color: '#1A1A1A', lineHeight: 1.3, mb: 0.75 }}>{absen.tanggal || '-'}</Typography>
+                        const borderColor = isOutSakit ? '#FEE2E2' : isBelumOut ? '#FEF3C7' : '#D1FAE5';
+                        const chipOutStyle = isBelumOut
+                            ? { bgcolor: '#FEF3C7', color: '#92400E', fontWeight: 600 }
+                            : isOutSakit
+                                ? { bgcolor: '#FEE2E2', color: '#991B1B', fontWeight: 600 }
+                                : { bgcolor: '#D1FAE5', color: '#065F46', fontWeight: 600 };
+
+                        return (
+                            <Card
+                                key={absen.id}
+                                sx={{
+                                    ...cardStyle,
+                                    cursor: 'pointer',
+                                    borderLeft: `4px solid ${borderColor}`,
+                                    transition: 'all 0.2s',
+                                    '&:hover': { boxShadow: '0 4px 16px rgba(0,0,0,0.08)' },
+                                }}
+                                onClick={() => onEdit(absen)}
+                            >
+                                <CardContent sx={{ p: 1.5 }}>
+                                    <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+                                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                                            <Typography sx={{ fontSize: 14, fontWeight: 700, color: BLUE, lineHeight: 1.3, mb: 0.5 }}>
+                                                {absen.tanggal || '-'}
+                                            </Typography>
                                             <Box sx={{ display: 'flex', gap: 0.75, mb: 0.75 }}>
                                                 <StatusChip value={statusMasuk} />
                                                 <Chip label={`Out: ${statusPulang}`} size="small" sx={{ fontSize: 10, height: 22, ...chipOutStyle, borderRadius: 2 }} />
                                             </Box>
-                                            <Typography sx={{ fontSize: 11, color: '#8B95A5' }}>
+                                            <Typography sx={{ fontSize: 11, color: '#6B7280' }}>
                                                 {absen.jamAbsenMasuk && `Masuk: ${absen.jamAbsenMasuk}`}
                                                 {absen.jamAbsenPulang && ` | Pulang: ${absen.jamAbsenPulang}`}
                                             </Typography>
                                         </Box>
-                                        <ListItemSecondaryAction>
-                                            <IconButton onClick={() => onEdit(absen)} sx={{ color: BLUE, bgcolor: BLUE_SOFT, width: 36, height: 36 }}>
+                                        <Box sx={{ ml: 1, flexShrink: 0 }}>
+                                            <IconButton sx={{ color: BLUE, bgcolor: BLUE_SOFT, width: 36, height: 36 }}>
                                                 <EditIcon sx={{ fontSize: 18 }} />
                                             </IconButton>
-                                        </ListItemSecondaryAction>
-                                    </ListItem>
-                                </Card>
-                            );
-                        })}
-                    </List>
+                                        </Box>
+                                    </Box>
+                                </CardContent>
+                            </Card>
+                        );
+                    })
                 )}
 
+                {/* LIGHTBOX */}
                 <Dialog open={!!previewImage} onClose={() => setPreviewImage(null)} maxWidth="md" fullWidth
                     PaperProps={{ sx: { bgcolor: 'rgba(0,0,0,0.95)', borderRadius: 3 } }}>
                     <DialogTitle sx={{ color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 1.5 }}>
@@ -783,246 +779,236 @@ const Upload = ({ field, label }) => (
     }
 
     /* ================= TAMPILAN FORM ================= */
-return (
-    <Box>
-        {/* Header dengan Tombol Back */}
-        <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-            <IconButton
-                onClick={() => { setView('list'); setEditingId(null); setFormData(getInitialFormData(user)); }}
-                sx={{
-                    color: '#6B7280',
-                    bgcolor: 'white',
-                    border: '1px solid #E8ECF1',
-                    width: 36,
-                    height: 36,
-                    mr: 1.5,
-                    '&:hover': { bgcolor: '#F9FAFB' },
-                }}
-            >
-                <ChevronLeftIcon sx={{ fontSize: 20 }} />
-            </IconButton>
-            <Box sx={{ flexGrow: 1 }}>
-                <Typography sx={{ fontSize: 18, fontWeight: 800, color: '#1A1A1A', lineHeight: 1.2 }}>
-                    {isEditMode ? 'Edit Absen' : 'Absen Hari Ini'}
-                </Typography>
-                <Typography sx={{ fontSize: 11, color: '#8B95A5', mt: 0.25 }}>
-                    {isEditMode ? 'Edit data absensi Anda' : 'Catat kehadiran Anda hari ini'}
-                </Typography>
+    return (
+        <Box>
+            {/* Header dengan Tombol Back */}
+            <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
+                <IconButton
+                    onClick={() => { setView('list'); setEditingId(null); setFormData(getInitialFormData(user)); }}
+                    sx={{
+                        color: '#6B7280',
+                        bgcolor: 'white',
+                        border: '1px solid #E8ECF1',
+                        width: 36,
+                        height: 36,
+                        mr: 1.5,
+                        '&:hover': { bgcolor: '#F9FAFB' },
+                    }}
+                >
+                    <ChevronLeftIcon sx={{ fontSize: 20 }} />
+                </IconButton>
+                <Box sx={{ flexGrow: 1 }}>
+                    <Typography sx={{ fontSize: 18, fontWeight: 800, color: '#1A1A1A', lineHeight: 1.2 }}>
+                        {isEditMode ? 'Edit Absen' : 'Absen Hari Ini'}
+                    </Typography>
+                    <Typography sx={{ fontSize: 11, color: '#8B95A5', mt: 0.25 }}>
+                        {isEditMode ? 'Edit data absensi Anda' : 'Catat kehadiran Anda hari ini'}
+                    </Typography>
+                </Box>
             </Box>
+
+            {message.text && <Alert severity={message.type} sx={{ mb: 2, borderRadius: 2, fontSize: 12 }}>{message.text}</Alert>}
+
+            <form onSubmit={onSubmit}>
+                {/* Section 1: Info Personil */}
+                <Card sx={cardStyle}>
+                    <CardContent sx={{ p: 2.5 }}>
+                        <Typography sx={sectionTitleStyle}>
+                            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: BLUE }} />
+                            1. Info Personil (Otomatis)
+                        </Typography>
+                        <Grid container spacing={1.5}>
+                            <Grid size={12}>
+                                <TextField label="Tanggal" value={formData.tanggal} disabled size="small" fullWidth sx={tfDisabled} />
+                            </Grid>
+                            <Grid size={6}>
+                                <TextField label="Bulan" value={formData.bulan} disabled size="small" fullWidth sx={tfDisabled} />
+                            </Grid>
+                            <Grid size={6}>
+                                <TextField label="Tahun" value={formData.tahun} disabled size="small" fullWidth sx={tfDisabled} />
+                            </Grid>
+                            <Grid size={12}><Divider sx={{ my: 1 }} /></Grid>
+                            <Grid size={12}>
+                                <TextField label="User ID" value={formData.userid} disabled size="small" fullWidth sx={tfDisabled} />
+                            </Grid>
+                            <Grid size={12}>
+                                <TextField label="Nama Personil" value={formData.namaPersonil} disabled size="small" fullWidth sx={tfDisabled} />
+                            </Grid>
+                            <Grid size={6}>
+                                <TextField label="Role" value={formData.role} disabled size="small" fullWidth sx={tfDisabled} />
+                            </Grid>
+                            <Grid size={6}>
+                                <TextField label="Area" value={formData.area} disabled size="small" fullWidth sx={tfDisabled} />
+                            </Grid>
+                            <Grid size={12}>
+                                <TextField label="Region" value={formData.region} disabled size="small" fullWidth sx={tfDisabled} />
+                            </Grid>
+                        </Grid>
+                    </CardContent>
+                </Card>
+
+                {/* Section 2: Absen Masuk */}
+                <Card sx={cardStyle}>
+                    <CardContent sx={{ p: 2.5 }}>
+                        <Typography sx={sectionTitleStyle}>
+                            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: GREEN }} />
+                            2. Absen Masuk
+                        </Typography>
+
+                        <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 1 }}>Status Absen Masuk</Typography>
+                        <FormControl component="fieldset" sx={{ mb: 2, width: '100%' }}>
+                            <RadioGroup row value={formData.statusAbsenMasuk} onChange={(e) => handleStatusMasuk(e.target.value)}>
+                                <FormControlLabel value="Absen In" control={<Radio size="small" sx={{ color: '#D1D5DB', '&.Mui-checked': { color: GREEN } }} />} label={<Typography sx={{ fontSize: 12 }}>Absen In</Typography>} />
+                                <FormControlLabel value="Sakit" control={<Radio size="small" sx={{ color: '#D1D5DB', '&.Mui-checked': { color: ORANGE } }} />} label={<Typography sx={{ fontSize: 12 }}>Sakit</Typography>} />
+                            </RadioGroup>
+                        </FormControl>
+
+                        {formData.statusAbsenMasuk && (
+                            <>
+                                <TextField
+                                    label="Jam Absen Masuk"
+                                    value={formData.jamAbsenMasuk}
+                                    disabled
+                                    size="small"
+                                    fullWidth
+                                    sx={tfDisabled}
+                                    InputProps={{
+                                        endAdornment: <AccessTimeIcon sx={{ color: BLUE, fontSize: 18 }} />,
+                                    }}
+                                    helperText="Otomatis terisi saat pilih Absen In"
+                                    FormHelperTextProps={{ sx: { fontSize: 10, color: '#8B95A5' } }}
+                                />
+                                <TextField
+                                    label="Tag Lokasi Masuk (Lat, Long)"
+                                    value={formData.tagLokasiMasuk}
+                                    disabled
+                                    size="small"
+                                    fullWidth
+                                    sx={tfDisabled}
+                                    multiline
+                                    rows={1}
+                                    InputProps={{
+                                        endAdornment: gettingLocation.masuk ? <CircularProgress size={16} sx={{ color: BLUE }} /> : <MyLocationIcon sx={{ color: BLUE, fontSize: 18 }} />,
+                                    }}
+                                    helperText="Otomatis terdeteksi saat pilih Absen In"
+                                    FormHelperTextProps={{ sx: { fontSize: 10, color: '#8B95A5' } }}
+                                />
+                            </>
+                        )}
+
+                        <Upload field="fotoAbsenMasuk" label="Foto Absen Masuk" />
+                    </CardContent>
+                </Card>
+
+                {/* Section 3: Absen Pulang */}
+                <Card sx={cardStyle}>
+                    <CardContent sx={{ p: 2.5 }}>
+                        <Typography sx={sectionTitleStyle}>
+                            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: ORANGE }} />
+                            3. Absen Pulang
+                        </Typography>
+
+                        <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 1 }}>Status Absen Pulang</Typography>
+                        <FormControl component="fieldset" sx={{ mb: 2, width: '100%' }}>
+                            <RadioGroup row value={formData.statusAbsenPulang} onChange={(e) => handleStatusPulang(e.target.value)}>
+                                <FormControlLabel value="Absen Out" control={<Radio size="small" sx={{ color: '#D1D5DB', '&.Mui-checked': { color: GREEN } }} />} label={<Typography sx={{ fontSize: 12 }}>Absen Out</Typography>} />
+                                <FormControlLabel value="Sakit" control={<Radio size="small" sx={{ color: '#D1D5DB', '&.Mui-checked': { color: ORANGE } }} />} label={<Typography sx={{ fontSize: 12 }}>Sakit</Typography>} />
+                            </RadioGroup>
+                        </FormControl>
+
+                        {formData.statusAbsenPulang && (
+                            <>
+                                <TextField
+                                    label="Jam Absen Pulang"
+                                    value={formData.jamAbsenPulang}
+                                    disabled
+                                    size="small"
+                                    fullWidth
+                                    sx={tfDisabled}
+                                    InputProps={{
+                                        endAdornment: <AccessTimeIcon sx={{ color: BLUE, fontSize: 18 }} />,
+                                    }}
+                                    helperText="Otomatis terisi saat pilih Absen Out"
+                                    FormHelperTextProps={{ sx: { fontSize: 10, color: '#8B95A5' } }}
+                                />
+                                <TextField
+                                    label="Tag Lokasi Pulang (Lat, Long)"
+                                    value={formData.tagLokasiPulang}
+                                    disabled
+                                    size="small"
+                                    fullWidth
+                                    sx={tfDisabled}
+                                    multiline
+                                    rows={1}
+                                    InputProps={{
+                                        endAdornment: gettingLocation.pulang ? <CircularProgress size={16} sx={{ color: BLUE }} /> : <MyLocationIcon sx={{ color: BLUE, fontSize: 18 }} />,
+                                    }}
+                                    helperText="Otomatis terdeteksi saat pilih Absen Out"
+                                    FormHelperTextProps={{ sx: { fontSize: 10, color: '#8B95A5' } }}
+                                />
+                            </>
+                        )}
+
+                        <Upload field="fotoAbsenPulang" label="Foto Absen Pulang" />
+                    </CardContent>
+                </Card>
+
+                {/* Section 4: Remarks */}
+                <Card sx={cardStyle}>
+                    <CardContent sx={{ p: 2.5 }}>
+                        <Typography sx={sectionTitleStyle}>
+                            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#8B95A5' }} />
+                            4. Remarks (Catatan)
+                        </Typography>
+                        <TextField
+                            label="Remarks"
+                            name="remarks"
+                            value={formData.remarks}
+                            onChange={handleChange}
+                            size="small"
+                            fullWidth
+                            multiline
+                            rows={3}
+                            placeholder="Tulis catatan jika ada..."
+                            sx={tfStyle}
+                        />
+                    </CardContent>
+                </Card>
+
+                {/* Submit Button */}
+                <Button
+                    type="submit"
+                    variant="contained"
+                    fullWidth
+                    disabled={loadingSubmit}
+                    sx={{
+                        bgcolor: BLUE,
+                        '&:hover': { bgcolor: BLUE_DARK },
+                        borderRadius: 2,
+                        textTransform: 'none',
+                        fontWeight: 700,
+                        fontSize: 14,
+                        py: 1.5,
+                        boxShadow: '0 4px 16px rgba(0,84,166,0.25)',
+                        mb: 2,
+                    }}
+                >
+                    {loadingSubmit ? <CircularProgress size={20} color="inherit" /> : null}
+                    {loadingSubmit ? 'Menyimpan...' : (isEditMode ? 'Update Absen' : 'Simpan Absen')}
+                </Button>
+            </form>
+
+            {/* LIGHTBOX */}
+            <Dialog open={!!previewImage} onClose={() => setPreviewImage(null)} maxWidth="md" fullWidth
+                PaperProps={{ sx: { bgcolor: 'rgba(0,0,0,0.95)', borderRadius: 3 } }}>
+                <DialogTitle sx={{ color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 1.5 }}>
+                    <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Preview Foto</Typography>
+                    <IconButton onClick={() => setPreviewImage(null)} sx={{ color: '#fff' }}><CloseIcon /></IconButton>
+                </DialogTitle>
+                <DialogContent sx={{ p: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 300 }}>
+                    {previewImage && <img src={previewImage} alt="Preview" style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain', borderRadius: 8 }} />}
+                </DialogContent>
+            </Dialog>
         </Box>
-
-        {message.text && <Alert severity={message.type} sx={{ mb: 2, borderRadius: 2, fontSize: 12 }}>{message.text}</Alert>}
-
-        <form onSubmit={onSubmit}>
-            {/* Section 1: Info Personil */}
-            <Card sx={cardStyle}>
-                <CardContent sx={{ p: 2.5 }}>
-                    <Typography sx={sectionTitleStyle}>
-                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: BLUE }} />
-                        Info Personil
-                    </Typography>
-                    <Grid container spacing={1.5}>
-                        <Grid size={12}>
-                            <TextField label="Tanggal" value={formData.tanggal} disabled size="small" fullWidth sx={tfDisabledStyle} />
-                        </Grid>
-                        <Grid size={6}>
-                            <TextField label="Bulan" value={formData.bulan} disabled size="small" fullWidth sx={tfDisabledStyle} />
-                        </Grid>
-                        <Grid size={6}>
-                            <TextField label="Tahun" value={formData.tahun} disabled size="small" fullWidth sx={tfDisabledStyle} />
-                        </Grid>
-                        <Grid size={12}><Divider sx={{ my: 1 }} /></Grid>
-                        <Grid size={12}>
-                            <TextField label="User ID" value={formData.userid} disabled size="small" fullWidth sx={tfDisabledStyle} />
-                        </Grid>
-                        <Grid size={12}>
-                            <TextField label="Nama Personil" value={formData.namaPersonil} disabled size="small" fullWidth sx={tfDisabledStyle} />
-                        </Grid>
-                        <Grid size={6}>
-                            <TextField label="Role" value={formData.role} disabled size="small" fullWidth sx={tfDisabledStyle} />
-                        </Grid>
-                        <Grid size={6}>
-                            <TextField label="Area" value={formData.area} disabled size="small" fullWidth sx={tfDisabledStyle} />
-                        </Grid>
-                        <Grid size={12}>
-                            <TextField label="Region" value={formData.region} disabled size="small" fullWidth sx={tfDisabledStyle} />
-                        </Grid>
-                    </Grid>
-                </CardContent>
-            </Card>
-
-            {/* Section 2: Absen Masuk */}
-            <Card sx={cardStyle}>
-                <CardContent sx={{ p: 2.5 }}>
-                    <Typography sx={sectionTitleStyle}>
-                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: GREEN }} />
-                        Absen Masuk
-                    </Typography>
-
-                    <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 1 }}>Status Absen Masuk</Typography>
-                    <FormControl component="fieldset" sx={{ mb: 2, width: '100%' }}>
-                        <RadioGroup row value={formData.statusAbsenMasuk} onChange={(e) => handleStatusMasuk(e.target.value)}>
-                            <FormControlLabel value="Absen In" control={<Radio size="small" sx={{ color: '#D1D5DB', '&.Mui-checked': { color: GREEN } }} />} label={<Typography sx={{ fontSize: 12 }}>Absen In</Typography>} />
-                            <FormControlLabel value="Sakit" control={<Radio size="small" sx={{ color: '#D1D5DB', '&.Mui-checked': { color: ORANGE } }} />} label={<Typography sx={{ fontSize: 12 }}>Sakit</Typography>} />
-                        </RadioGroup>
-                    </FormControl>
-
-                    {formData.statusAbsenMasuk && (
-                        <>
-                            {/* JAM ABSEN MASUK - DISABLED (auto-fill) */}
-                            <TextField
-                                label="Jam Absen Masuk"
-                                name="jamAbsenMasuk"
-                                value={formData.jamAbsenMasuk}
-                                disabled
-                                size="small"
-                                fullWidth
-                                sx={tfDisabledStyle}
-                                InputProps={{
-                                    endAdornment: <AccessTimeIcon sx={{ color: BLUE, fontSize: 18 }} />,
-                                }}
-                                helperText="Otomatis terisi saat pilih Absen In"
-                                FormHelperTextProps={{ sx: { fontSize: 10, color: '#8B95A5' } }}
-                            />
-
-                            {/* TAG LOKASI MASUK - DISABLED (auto-fill) */}
-                            <TextField
-                                label="Tag Lokasi Masuk (Lat, Long)"
-                                name="tagLokasiMasuk"
-                                value={formData.tagLokasiMasuk}
-                                disabled
-                                size="small"
-                                fullWidth
-                                sx={tfDisabledStyle}
-                                multiline
-                                rows={1}
-                                InputProps={{
-                                    endAdornment: gettingLocation.masuk ? <CircularProgress size={16} sx={{ color: BLUE }} /> : <MyLocationIcon sx={{ color: BLUE, fontSize: 18 }} />,
-                                }}
-                                helperText="Otomatis terdeteksi saat pilih Absen In"
-                                FormHelperTextProps={{ sx: { fontSize: 10, color: '#8B95A5' } }}
-                            />
-                        </>
-                    )}
-
-                    <Upload field="fotoAbsenMasuk" label="Foto Absen Masuk" />
-                </CardContent>
-            </Card>
-
-            {/* Section 3: Absen Pulang */}
-            <Card sx={cardStyle}>
-                <CardContent sx={{ p: 2.5 }}>
-                    <Typography sx={sectionTitleStyle}>
-                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: ORANGE }} />
-                        Absen Pulang
-                    </Typography>
-
-                    <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 1 }}>Status Absen Pulang</Typography>
-                    <FormControl component="fieldset" sx={{ mb: 2, width: '100%' }}>
-                        <RadioGroup row value={formData.statusAbsenPulang} onChange={(e) => handleStatusPulang(e.target.value)}>
-                            <FormControlLabel value="Absen Out" control={<Radio size="small" sx={{ color: '#D1D5DB', '&.Mui-checked': { color: GREEN } }} />} label={<Typography sx={{ fontSize: 12 }}>Absen Out</Typography>} />
-                            <FormControlLabel value="Sakit" control={<Radio size="small" sx={{ color: '#D1D5DB', '&.Mui-checked': { color: ORANGE } }} />} label={<Typography sx={{ fontSize: 12 }}>Sakit</Typography>} />
-                        </RadioGroup>
-                    </FormControl>
-
-                    {formData.statusAbsenPulang && (
-                        <>
-                            {/* JAM ABSEN PULANG - DISABLED (auto-fill) */}
-                            <TextField
-                                label="Jam Absen Pulang"
-                                name="jamAbsenPulang"
-                                value={formData.jamAbsenPulang}
-                                disabled
-                                size="small"
-                                fullWidth
-                                sx={tfDisabledStyle}
-                                InputProps={{
-                                    endAdornment: <AccessTimeIcon sx={{ color: BLUE, fontSize: 18 }} />,
-                                }}
-                                helperText="Otomatis terisi saat pilih Absen Out"
-                                FormHelperTextProps={{ sx: { fontSize: 10, color: '#8B95A5' } }}
-                            />
-
-                            {/* TAG LOKASI PULANG - DISABLED (auto-fill) */}
-                            <TextField
-                                label="Tag Lokasi Pulang (Lat, Long)"
-                                name="tagLokasiPulang"
-                                value={formData.tagLokasiPulang}
-                                disabled
-                                size="small"
-                                fullWidth
-                                sx={tfDisabledStyle}
-                                multiline
-                                rows={1}
-                                InputProps={{
-                                    endAdornment: gettingLocation.pulang ? <CircularProgress size={16} sx={{ color: BLUE }} /> : <MyLocationIcon sx={{ color: BLUE, fontSize: 18 }} />,
-                                }}
-                                helperText="Otomatis terdeteksi saat pilih Absen Out"
-                                FormHelperTextProps={{ sx: { fontSize: 10, color: '#8B95A5' } }}
-                            />
-                        </>
-                    )}
-
-                    <Upload field="fotoAbsenPulang" label="Foto Absen Pulang" />
-                </CardContent>
-            </Card>
-
-            {/* Section 4: Remarks */}
-            <Card sx={cardStyle}>
-                <CardContent sx={{ p: 2.5 }}>
-                    <Typography sx={sectionTitleStyle}>
-                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#8B95A5' }} />
-                        Remarks (Catatan)
-                    </Typography>
-                    <TextField
-                        label="Remarks"
-                        name="remarks"
-                        value={formData.remarks}
-                        onChange={handleChange}
-                        size="small"
-                        fullWidth
-                        multiline
-                        rows={3}
-                        placeholder="Tulis catatan jika ada..."
-                        sx={tfStyle}
-                    />
-                </CardContent>
-            </Card>
-
-            {/* Submit Button */}
-            <Button
-                type="submit"
-                variant="contained"
-                fullWidth
-                disabled={loadingSubmit}
-                sx={{
-                    bgcolor: BLUE,
-                    '&:hover': { bgcolor: BLUE_DARK },
-                    borderRadius: 2,
-                    textTransform: 'none',
-                    fontWeight: 700,
-                    fontSize: 14,
-                    py: 1.5,
-                    boxShadow: '0 4px 16px rgba(0,84,166,0.25)',
-                    mb: 2,
-                }}
-            >
-                {loadingSubmit ? <CircularProgress size={20} color="inherit" /> : null}
-                {loadingSubmit ? 'Menyimpan...' : (isEditMode ? 'Update Absen' : 'Simpan Absen')}
-            </Button>
-        </form>
-
-        {/* LIGHTBOX */}
-        <Dialog open={!!previewImage} onClose={() => setPreviewImage(null)} maxWidth="md" fullWidth
-            PaperProps={{ sx: { bgcolor: 'rgba(0,0,0,0.95)', borderRadius: 3 } }}>
-            <DialogTitle sx={{ color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 1.5 }}>
-                <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Preview Foto</Typography>
-                <IconButton onClick={() => setPreviewImage(null)} sx={{ color: '#fff' }}><CloseIcon /></IconButton>
-            </DialogTitle>
-            <DialogContent sx={{ p: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 300 }}>
-                {previewImage && <img src={previewImage} alt="Preview" style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain', borderRadius: 8 }} />}
-            </DialogContent>
-        </Dialog>
-    </Box>
-);
+    );
 }

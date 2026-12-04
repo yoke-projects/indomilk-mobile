@@ -2,21 +2,20 @@
 import React, { useState, useEffect } from 'react';
 import {
     TextField, CircularProgress, Alert, Box, Typography,
-    Accordion, AccordionSummary, AccordionDetails, Divider, Stack, Chip,
-    Avatar, List, ListItem, ListItemText, ListItemSecondaryAction, Autocomplete,
-    Dialog, DialogContent, DialogTitle, IconButton, FormControl, Select, MenuItem,
-    FormControlLabel, Radio, RadioGroup, FormLabel
+    Card, CardContent, Chip, IconButton, Dialog, DialogContent,
+    DialogTitle, Button, FormControlLabel, Radio, RadioGroup,
+    FormControl, Divider, Grid
 } from '@mui/material';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import CloseIcon from '@mui/icons-material/Close';
 import ZoomInIcon from '@mui/icons-material/ZoomIn';
+import EditIcon from '@mui/icons-material/Edit';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CancelIcon from '@mui/icons-material/Cancel';
 import { db } from '../firebase';
 import { ref, push, set, query, orderByChild, equalTo, get } from 'firebase/database';
 import { useAuth } from '../context/AuthContext';
 import { fetchDaftarSekolah, fetchKantinBySekolah } from '../utils/surveySearch';
-import { uploadToCloudinary } from '../utils/cloudinary_posm';
+import { uploadToCloudinary } from '../utils/cloudinary';
 
 /* ================= HELPER TANGGAL ================= */
 const pad = (n) => String(n).padStart(2, '0');
@@ -37,15 +36,14 @@ const toDMY = (v) => {
     const dt = new Date(v);
     return isNaN(dt) ? '' : `${pad(dt.getDate())}/${pad(dt.getMonth()+1)}/${dt.getFullYear()}`;
 };
-const toISO = (v) => {
-    if (v == null || v === '') return '';
-    if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
-    if (typeof v === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(v)) { const [d,m,y]=v.split('/'); return `${y}-${m}-${d}`; }
-    const dmy = toDMY(v);
-    if (dmy) { const [d,m,y]=dmy.split('/'); return `${y}-${m}-${d}`; }
-    return '';
-};
 const getNamaBulan = (date) => ['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'][date.getMonth()];
+
+/* ================= HELPER STATUS POSM ================= */
+const isTerpasang = (value) => {
+    if (!value) return false;
+    const v = String(value).toLowerCase().trim();
+    return v === 'terpasang' || v === 'ya' || v === 'yes' || v === '1';
+};
 
 /* ================= KOMPRES GAMBAR ================= */
 const compressImage = (file, maxWidth = 800, quality = 0.6) => {
@@ -74,51 +72,110 @@ const compressImage = (file, maxWidth = 800, quality = 0.6) => {
 
 /* ================= WARNA & STYLE ================= */
 const BLUE = '#0054A6', BLUE_DARK = '#003d7a', BLUE_SOFT = '#e3f2fd';
-const GREEN = '#4CAF50', GREEN_DARK = '#388E3C', ORANGE = '#FF9800', RED = '#d32f2f', BG = '#F0F4F8';
+const GREEN = '#10B981', ORANGE = '#F59E0B', RED = '#EF4444', BG = '#F5F7FA';
+
+const cardStyle = {
+    borderRadius: 3,
+    border: '1px solid #E8ECF1',
+    boxShadow: '0 2px 12px rgba(0,0,0,0.04)',
+    mb: 1.5,
+};
+
+const sectionTitleStyle = {
+    fontSize: 13,
+    fontWeight: 700,
+    color: '#1A1A1A',
+    mb: 1.5,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 1,
+};
 
 const tfNormal = {
-    mb: 1,
-    '& .MuiOutlinedInput-root': { fontSize: 13, borderRadius: 1.5 },
-    '& .MuiInputLabel-root': { fontSize: 11 },
-    '& .MuiFormHelperText-root': { fontSize: 10, mt: 0.3 },
+    mb: 1.5,
+    '& .MuiOutlinedInput-root': { fontSize: 13, borderRadius: 2, bgcolor: 'white' },
+    '& .MuiInputLabel-root': { fontSize: 11, color: '#8B95A5' },
+    '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E8ECF1' },
+    '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: BLUE },
+    '& .Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: BLUE, borderWidth: 2 },
 };
+
 const tfDisabled = {
-    mb: 1,
-    '& .MuiOutlinedInput-root': { fontSize: 13, borderRadius: 1.5, bgcolor: BLUE_SOFT, '& fieldset': { borderColor: '#bbdefb' } },
-    '& .MuiInputBase-input.Mui-disabled': { color: '#000000 !important', WebkitTextFillColor: '#000000 !important', opacity: 1, fontWeight: 600 },
-    '& .MuiInputLabel-root.Mui-disabled': { color: BLUE, WebkitTextFillColor: BLUE, opacity: 1, fontWeight: 600, fontSize: 11 },
-    '& .MuiFormHelperText-root': { fontSize: 10, color: '#555' },
+    mb: 1.5,
+    '& .MuiOutlinedInput-root': { fontSize: 13, borderRadius: 2, bgcolor: '#F9FAFB' },
+    '& .MuiInputBase-input.Mui-disabled': {
+        color: '#1A1A1A !important',
+        WebkitTextFillColor: '#1A1A1A !important',
+        opacity: 1,
+        fontWeight: 500,
+    },
+    '& .MuiInputLabel-root.Mui-disabled': {
+        color: '#8B95A5 !important',
+        WebkitTextFillColor: '#8B95A5 !important',
+        opacity: 1,
+        fontSize: 11,
+    },
+    '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E8ECF1' },
 };
-const tfDate = {
-    mb: 1,
-    '& .MuiOutlinedInput-root': { fontSize: 13, borderRadius: 1.5 },
-    '& .MuiInputLabel-root': { fontSize: 10, transform: 'translate(12px, -20px) scale(0.75)', transformOrigin: 'top left', bgcolor: '#fff', px: 0.5 },
-};
-const tfDateDisabled = {
-    mb: 1,
-    '& .MuiOutlinedInput-root': { fontSize: 13, borderRadius: 1.5, bgcolor: BLUE_SOFT, '& fieldset': { borderColor: '#bbdefb' } },
-    '& .MuiInputBase-input.Mui-disabled': { color: '#000000 !important', WebkitTextFillColor: '#000000 !important', opacity: 1, fontWeight: 600 },
-    '& .MuiInputLabel-root': { color: BLUE, WebkitTextFillColor: BLUE, opacity: 1, fontWeight: 600, fontSize: 10, transform: 'translate(12px, -20px) scale(0.75)', transformOrigin: 'top left', bgcolor: BLUE_SOFT, px: 0.5 },
-};
-const accStyle = { mb: 1, borderRadius: 2, boxShadow: '0 1px 3px rgba(0,0,0,0.06)', '&:before': { display: 'none' } };
-const accSummaryStyle = { minHeight: 44, '& .MuiAccordionSummary-content': { my: 0.5, justifyContent: 'center' } };
-const accTitleStyle = { fontSize: 13, fontWeight: 700, color: BLUE };
 
 /* ================= STATE AWAL ================= */
 const getInitialFormData = (user) => {
     const now = new Date();
     return {
         timestamp: now.toISOString(),
-        tanggal: toDMY(now), bulan: getNamaBulan(now), tahun: String(now.getFullYear()),
-        userid: user?.uid || user?.userid || '', namaPersonil: user?.nama || '',
-        role: user?.role || '', area: user?.area || '', region: user?.region || '',
-        namaSekolah: '', kantinName: '',
+        tanggal: toDMY(now),
+        bulan: getNamaBulan(now),
+        tahun: String(now.getFullYear()),
+        userid: user?.uid || user?.userid || '',
+        namaPersonil: user?.nama || '',
+        role: user?.role || '',
+        area: user?.area || '',
+        region: user?.region || '',
+        namaSekolah: '',
+        kantinName: '',
         fotoAbsen: '',
-        stikerChiller: '', alasanStikerChiller: '', fotoStikerChiller: '',
-        bannerKantin: '', alasanBannerKantin: '', fotoBannerKantin: '',
-        taplakMeja: '', jumlahTaplak: '', alasanTaplakMeja: '', fotoTaplakMeja: '',
-        floorMat: '', jumlahFloorMat: '', alasanFloorMat: '', fotoFloorMat: '',
+        stikerChiller: '',
+        alasanStikerChiller: '',
+        fotoStikerChiller: '',
+        bannerKantin: '',
+        alasanBannerKantin: '',
+        fotoBannerKantin: '',
+        taplakMeja: '',
+        jumlahTaplak: '',
+        alasanTaplakMeja: '',
+        fotoTaplakMeja: '',
+        floorMat: '',
+        jumlahFloorMat: '',
+        alasanFloorMat: '',
+        fotoFloorMat: '',
     };
+};
+
+/* ================= STATUS CHIP ================= */
+const StatusChip = ({ value, size = 'small' }) => {
+    if (!value) return <Chip label="-" size={size} sx={{ fontSize: 10, height: 22 }} />;
+    const v = value.toLowerCase().trim();
+    if (v === 'terpasang' || v === 'ya') {
+        return (
+            <Chip
+                icon={<CheckCircleIcon sx={{ fontSize: 14 }} />}
+                label={value}
+                size={size}
+                sx={{ fontSize: 10, height: 22, bgcolor: '#D1FAE5', color: '#065F46', fontWeight: 600, borderRadius: 2 }}
+            />
+        );
+    }
+    if (v === 'tidak terpasang' || v === 'tidak') {
+        return (
+            <Chip
+                icon={<CancelIcon sx={{ fontSize: 14 }} />}
+                label={value}
+                size={size}
+                sx={{ fontSize: 10, height: 22, bgcolor: '#FEE2E2', color: '#991B1B', fontWeight: 600, borderRadius: 2 }}
+            />
+        );
+    }
+    return <Chip label={value} size={size} sx={{ fontSize: 10, height: 22 }} />;
 };
 
 /* ================= KOMPONEN UTAMA ================= */
@@ -136,11 +193,9 @@ export default function InputPOSM() {
     const [uploading, setUploading] = useState({});
     const [loadingSubmit, setLoadingSubmit] = useState(false);
     const [message, setMessage] = useState({ type: '', text: '' });
-    const [expandedSections, setExpandedSections] = useState({ s1: true, s2: true, s3: true, s4: false, s5: false, s6: false, s7: false });
     const [previewImage, setPreviewImage] = useState(null);
 
     const isEditMode = editingId !== null;
-    const toggleSection = (id) => setExpandedSections(prev => ({ ...prev, [id]: !prev[id] }));
 
     /* ---------- FETCH RIWAYAT ---------- */
     const fetchUserPOSM = async () => {
@@ -150,7 +205,7 @@ export default function InputPOSM() {
             if (!uid) return;
             const snap = await get(query(ref(db, 'posm_data'), orderByChild('userid'), equalTo(uid)));
             const list = snap.exists() ? Object.keys(snap.val()).map(k => ({ id: k, ...snap.val()[k] })) : [];
-            list.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+            list.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
             setPosmList(list);
         } catch (e) { console.error(e); }
         finally { setLoadingList(false); }
@@ -176,7 +231,8 @@ export default function InputPOSM() {
     const handleNumber = (e) => setFormData({ ...formData, [e.target.name]: e.target.value.replace(/\D/g, '') });
 
     const handleFile = async (e, key) => {
-        const f = e.target.files[0]; if (!f) return;
+        const f = e.target.files[0];
+        if (!f) return;
         if (!f.type.startsWith('image/')) return setMessage({ type: 'error', text: 'File harus gambar.' });
         if (f.size > 10 * 1024 * 1024) return setMessage({ type: 'error', text: 'Maksimal 10MB.' });
         setUploading(p => ({ ...p, [key]: 0 }));
@@ -193,203 +249,295 @@ export default function InputPOSM() {
     /* ---------- EDIT ---------- */
     const onEdit = (posm) => {
         setEditingId(posm.id);
-        setFormData({
-            ...posm,
-            tanggal: toDMY(posm.tanggal) || toDMY(new Date()),
-        });
-        setExpandedSections({ s1: true, s2: true, s3: true, s4: true, s5: true, s6: true, s7: true });
-        setView('form'); setMessage({ type: '', text: '' });
+        setFormData({ ...posm, tanggal: toDMY(posm.tanggal) || toDMY(new Date()) });
+        setView('form');
+        setMessage({ type: '', text: '' });
     };
 
-    const onNew = () => { setEditingId(null); setFormData(getInitialFormData(user)); setExpandedSections({ s1: true, s2: true, s3: true, s4: false, s5: false, s6: false, s7: false }); setView('form'); setMessage({ type: '', text: '' }); };
+    const onNew = () => {
+        setEditingId(null);
+        setFormData(getInitialFormData(user));
+        setView('form');
+        setMessage({ type: '', text: '' });
+    };
 
     const onSubmit = async (e) => {
-        e.preventDefault(); setLoadingSubmit(true); setMessage({ type: '', text: '' });
+        e.preventDefault();
+        setLoadingSubmit(true);
+        setMessage({ type: '', text: '' });
+
         if (!formData.namaSekolah || !formData.kantinName) {
-            setMessage({ type: 'error', text: 'Sekolah dan Kantin wajib diisi.' }); setLoadingSubmit(false); return;
+            setMessage({ type: 'error', text: 'Sekolah dan Kantin wajib diisi.' });
+            setLoadingSubmit(false);
+            return;
         }
+
         try {
             const dataToSave = { ...formData, tanggal: toDMY(formData.tanggal) };
+
             if (isEditMode) await set(ref(db, `posm_data/${editingId}`), dataToSave);
             else await set(push(ref(db, 'posm_data')), dataToSave);
+
             setMessage({ type: 'success', text: isEditMode ? 'POSM berhasil diupdate!' : 'POSM baru berhasil disimpan!' });
             setTimeout(() => { setView('list'); setEditingId(null); setFormData(getInitialFormData(user)); }, 1200);
         } catch (err) { setMessage({ type: 'error', text: 'Gagal: ' + err.message }); }
         finally { setLoadingSubmit(false); }
     };
 
-    /* ---------- UPLOAD WIDGET (KAMERA + GALERI) ---------- */
-const Upload = ({ field, label }) => (
-    <Box sx={{ mb: 1.5 }}>
-        <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 0.75, textAlign: 'center' }}>
-            {label}
-        </Typography>
-
-        {/* Dua tombol: Kamera & Galeri */}
-        <Box sx={{ display: 'flex', gap: 1, mb: 1 }}>
-            {/* Tombol Kamera */}
-            <label style={{
-                flex: 1,
-                border: '2px dashed #D1D5DB',
-                background: '#F9FAFB',
-                color: '#0054A6',
-                borderRadius: 12,
-                padding: '10px 8px',
-                fontSize: 11,
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 4,
-                transition: 'all 0.2s',
-            }}>
-                📷 Kamera
-                <input
-                    type="file"
-                    hidden
-                    accept="image/*"
-                    capture="environment"
-                    onChange={(e) => handleFile(e, field)}
-                />
-            </label>
-
-            {/* Tombol Galeri */}
-            <label style={{
-                flex: 1,
-                border: '2px dashed #D1D5DB',
-                background: '#F9FAFB',
-                color: '#0054A6',
-                borderRadius: 12,
-                padding: '10px 8px',
-                fontSize: 11,
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 4,
-                transition: 'all 0.2s',
-            }}>
-                🖼️ Galeri
-                <input
-                    type="file"
-                    hidden
-                    accept="image/*"
-                    onChange={(e) => handleFile(e, field)}
-                />
-            </label>
-        </Box>
-
-        {uploading[field] !== undefined && (
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, mb: 1 }}>
-                <CircularProgress size={14} sx={{ color: '#0054A6' }} />
-                <Typography sx={{ fontSize: 10, color: '#0054A6' }}>Upload {uploading[field]}%</Typography>
+    /* ---------- UPLOAD WIDGET (Kamera + Galeri) ---------- */
+    const Upload = ({ field, label }) => (
+        <Box sx={{ mb: 1.5 }}>
+            <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 0.75, textAlign: 'center' }}>
+                {label}
+            </Typography>
+            <Box sx={{ display: 'flex', gap: 1, mb: 1 }}>
+                <label style={{
+                    flex: 1,
+                    border: '2px dashed #D1D5DB',
+                    background: '#F9FAFB',
+                    color: BLUE,
+                    borderRadius: 12,
+                    padding: '10px 8px',
+                    fontSize: 11,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 4,
+                }}>
+                    Kamera
+                    <input type="file" hidden accept="image/*" capture="environment" onChange={(e) => handleFile(e, field)} />
+                </label>
+                <label style={{
+                    flex: 1,
+                    border: '2px dashed #D1D5DB',
+                    background: '#F9FAFB',
+                    color: BLUE,
+                    borderRadius: 12,
+                    padding: '10px 8px',
+                    fontSize: 11,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 4,
+                }}>
+                    Galeri
+                    <input type="file" hidden accept="image/*" onChange={(e) => handleFile(e, field)} />
+                </label>
             </Box>
-        )}
 
-        {/* Preview Foto */}
-        {formData[field] && (
-            <Box sx={{
-                position: 'relative',
-                borderRadius: 2,
-                overflow: 'hidden',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
-                maxWidth: 200,
-                mx: 'auto',
-                border: '1px solid #E8ECF1',
-                cursor: 'pointer',
-            }}
-                onClick={() => setPreviewImage(formData[field])}>
-                <img src={formData[field]} alt={label} style={{ width: '100%', maxHeight: 120, objectFit: 'cover', display: 'block' }} />
-                <Box sx={{ position: 'absolute', top: 4, right: 4, display: 'flex', gap: 0.5 }}>
-                    <Box sx={{
-                        background: 'rgba(0,84,166,0.9)',
-                        color: '#fff',
-                        borderRadius: 1,
-                        padding: '4px 6px',
-                        fontSize: 10,
-                        fontWeight: 600,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 0.3,
-                    }}>
-                        <ZoomInIcon sx={{ fontSize: 12 }} /> Lihat
-                    </Box>
-                    <button type="button" onClick={(e) => { e.stopPropagation(); delImage(field); }}
-                        style={{
-                            background: 'rgba(239,68,68,0.9)',
+            {uploading[field] !== undefined && (
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, mb: 1 }}>
+                    <CircularProgress size={14} sx={{ color: BLUE }} />
+                    <Typography sx={{ fontSize: 10, color: BLUE }}>Upload {uploading[field]}%</Typography>
+                </Box>
+            )}
+
+            {formData[field] && (
+                <Box
+                    sx={{
+                        position: 'relative',
+                        borderRadius: 2,
+                        overflow: 'hidden',
+                        boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
+                        maxWidth: 200,
+                        mx: 'auto',
+                        border: '1px solid #E8ECF1',
+                        cursor: 'pointer',
+                    }}
+                    onClick={() => setPreviewImage(formData[field])}
+                >
+                    <img src={formData[field]} alt={label} style={{ width: '100%', maxHeight: 120, objectFit: 'cover', display: 'block' }} />
+                    <Box sx={{ position: 'absolute', top: 4, right: 4, display: 'flex', gap: 0.5 }}>
+                        <Box sx={{
+                            background: 'rgba(0,84,166,0.9)',
                             color: '#fff',
-                            border: 'none',
                             borderRadius: 1,
                             padding: '4px 6px',
                             fontSize: 10,
                             fontWeight: 600,
-                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 0.3,
                         }}>
-                        Hapus
-                    </button>
+                            <ZoomInIcon sx={{ fontSize: 12 }} /> Lihat
+                        </Box>
+                        <button type="button" onClick={(e) => { e.stopPropagation(); delImage(field); }}
+                            style={{
+                                background: 'rgba(239,68,68,0.9)',
+                                color: '#fff',
+                                border: 'none',
+                                borderRadius: 1,
+                                padding: '4px 6px',
+                                fontSize: 10,
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                            }}>
+                            Hapus
+                        </button>
+                    </Box>
                 </Box>
-            </Box>
-        )}
-    </Box>
-);
+            )}
+        </Box>
+    );
 
-    /* ---------- STATUS CHIP (CENTERED) ---------- */
-    const StatusChip = ({ value }) => {
-        if (!value) return <Chip label="-" size="small" sx={{ fontSize: 10 }} />;
-        const v = value.toLowerCase().trim();
-        if (v === 'terpasang' || v === 'ya') return <Chip icon={<CheckCircleIcon sx={{ fontSize: 14 }} />} label={value} size="small" sx={{ fontSize: 10, bgcolor: '#e8f5e9', color: '#2e7d32', fontWeight: 600 }} />;
-        if (v === 'tidak terpasang' || v === 'tidak') return <Chip icon={<CancelIcon sx={{ fontSize: 14 }} />} label={value} size="small" sx={{ fontSize: 10, bgcolor: '#ffebee', color: '#c62828', fontWeight: 600 }} />;
-        return <Chip label={value} size="small" sx={{ fontSize: 10 }} />;
-    };
+    /* ---------- STATUS SECTION (untuk POSM items) ---------- */
+    const StatusSection = ({ title, color, statusField, alasanField, jumlahField, fotoField }) => (
+        <Box sx={{ mb: 2 }}>
+            <Typography sx={{ fontSize: 11, fontWeight: 700, color: '#6B7280', mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                {title}
+            </Typography>
+
+            <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 1 }}>Status Pemasangan</Typography>
+            {isEditMode ? (
+                <Box sx={{ mb: 1.5, display: 'flex', justifyContent: 'center' }}>
+                    <StatusChip value={formData[statusField]} />
+                </Box>
+            ) : (
+                <FormControl component="fieldset" sx={{ mb: 1.5, width: '100%', display: 'flex', alignItems: 'center' }}>
+                    <RadioGroup row value={formData[statusField]} onChange={(e) => setFormData({ ...formData, [statusField]: e.target.value })} sx={{ justifyContent: 'center' }}>
+                        <FormControlLabel value="Terpasang" control={<Radio size="small" sx={{ color: '#D1D5DB', '&.Mui-checked': { color: GREEN } }} />} label={<Typography sx={{ fontSize: 12 }}>Terpasang</Typography>} />
+                        <FormControlLabel value="Tidak Terpasang" control={<Radio size="small" sx={{ color: '#D1D5DB', '&.Mui-checked': { color: ORANGE } }} />} label={<Typography sx={{ fontSize: 12 }}>Tidak Terpasang</Typography>} />
+                    </RadioGroup>
+                </FormControl>
+            )}
+
+            {formData[statusField] === 'Terpasang' && jumlahField && (
+                <TextField
+                    label={`Jumlah ${title}`}
+                    name={jumlahField}
+                    value={formData[jumlahField]}
+                    onChange={handleNumber}
+                    size="small"
+                    fullWidth
+                    type="tel"
+                    disabled={isEditMode}
+                    sx={isEditMode ? tfDisabled : tfNormal}
+                />
+            )}
+
+            {formData[statusField] === 'Tidak Terpasang' && alasanField && (
+                <TextField
+                    label="Alasan Tidak Terpasang"
+                    name={alasanField}
+                    value={formData[alasanField]}
+                    onChange={handleChange}
+                    size="small"
+                    fullWidth
+                    multiline
+                    rows={2}
+                    disabled={isEditMode}
+                    sx={isEditMode ? tfDisabled : tfNormal}
+                />
+            )}
+
+            <Upload field={fotoField} label={`Foto ${title}`} />
+        </Box>
+    );
 
     /* ================= TAMPILAN LIST ================= */
     if (view === 'list') {
         return (
-            <Box sx={{ maxWidth: 540, mx: 'auto', p: '14px 12px 40px', bgcolor: BG, minHeight: '100vh' }}>
-                <Box sx={{ background: 'linear-gradient(135deg,' + BLUE + ',#0072d0)', color: '#fff', borderRadius: 3, p: '14px 16px', display: 'flex', alignItems: 'center', gap: 1.5, mb: 2, boxShadow: '0 6px 18px rgba(0,84,166,0.12)' }}>
-                    <Typography sx={{ fontSize: 26 }}>POSM</Typography>
-                    <Box>
-                        <Typography sx={{ m: 0, fontSize: 15, fontWeight: 700, lineHeight: 1.2 }}>Riwayat POSM Saya</Typography>
-                        <Typography sx={{ m: 0, mt: 0.3, fontSize: 11, opacity: 0.9 }}>{user?.nama} | {user?.role}</Typography>
-                    </Box>
+            <Box>
+                <Box sx={{ mb: 2 }}>
+                    <Typography sx={{ fontSize: 20, fontWeight: 800, color: '#1A1A1A', mb: 0.5 }}>Riwayat POSM Saya</Typography>
+                    <Typography sx={{ fontSize: 12, color: '#8B95A5' }}>Kelola data POSM Anda</Typography>
                 </Box>
 
-                {message.text && <Alert severity={message.type} sx={{ mb: 1.5, borderRadius: 1.5, fontSize: 12 }}>{message.text}</Alert>}
+                {message.text && <Alert severity={message.type} sx={{ mb: 2, borderRadius: 2, fontSize: 12 }}>{message.text}</Alert>}
 
-                <button onClick={onNew} style={{ width: '100%', marginBottom: 14, border: 'none', cursor: 'pointer', background: 'linear-gradient(135deg,' + GREEN + ',' + GREEN_DARK + ')', color: '#fff', fontWeight: 600, fontSize: 13, padding: '11px 14px', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 3px 10px rgba(76,175,80,0.3)' }}>+ Input POSM Baru</button>
+                <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
+                    <Button
+                        variant="contained"
+                        startIcon={<EditIcon sx={{ fontSize: 16 }} />}
+                        onClick={onNew}
+                        fullWidth
+                        sx={{
+                            bgcolor: BLUE,
+                            '&:hover': { bgcolor: BLUE_DARK },
+                            borderRadius: 2,
+                            textTransform: 'none',
+                            fontWeight: 600,
+                            fontSize: 13,
+                            py: 1.2,
+                            boxShadow: '0 4px 12px rgba(0,84,166,0.2)',
+                        }}
+                    >
+                        + Input POSM Baru
+                    </Button>
+                </Box>
 
-                {loadingList ? <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={22} /></Box>
-                    : posmList.length === 0 ? <Box sx={{ textAlign: 'center', p: 3, color: '#7a8a9a', fontSize: 12 }}>Belum ada riwayat POSM.</Box>
-                        : (
-                            <List sx={{ bgcolor: 'transparent' }}>
-                                {posmList.map((posm) => {
-                                    const kantinStr = String(posm.kantinName || '-');
-                                    const avatarText = kantinStr.length >= 2 ? kantinStr.substring(0, 2).toUpperCase() : 'PO';
-                                    return (
-                                        <Box key={posm.id} sx={{ mb: 1, bgcolor: '#fff', borderRadius: 2, boxShadow: '0 1px 3px rgba(0,0,0,0.06)', border: '1px solid #e6ebf1' }}>
-                                            <ListItem sx={{ py: 1.25, px: 1.5 }}>
-                                                <Avatar sx={{ bgcolor: BLUE, mr: 1.5, width: 38, height: 38, fontSize: 10, fontWeight: 700 }}>{avatarText}</Avatar>
-                                                <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                                                    <Typography sx={{ fontSize: 12, fontWeight: 700, color: BLUE, lineHeight: 1.3 }}>{posm.namaSekolah || '-'}</Typography>
-                                                    <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#1f2d3d', mt: 0.3 }}>{kantinStr}</Typography>
-                                                    <Typography sx={{ fontSize: 10, color: '#7a8a9a', mt: 0.3 }}>{toDMY(posm.tanggal)}</Typography>
-                                                </Box>
-                                                <ListItemSecondaryAction>
-                                                    <button onClick={() => onEdit(posm)} style={{ width: 30, height: 30, border: 'none', borderRadius: 7, cursor: 'pointer', background: '#fff3e0', color: ORANGE, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700 }}>Edit</button>
-                                                </ListItemSecondaryAction>
-                                            </ListItem>
+                {loadingList ? (
+                    <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+                        <CircularProgress size={28} sx={{ color: BLUE }} />
+                    </Box>
+                ) : posmList.length === 0 ? (
+                    <Card sx={cardStyle}>
+                        <CardContent sx={{ p: 4, textAlign: 'center' }}>
+                            <Typography sx={{ fontSize: 13, color: '#8B95A5' }}>Belum ada riwayat POSM.</Typography>
+                        </CardContent>
+                    </Card>
+                ) : (
+                    posmList.map((posm) => {
+                        const kantinStr = String(posm.kantinName || '-');
+                        const allTerpasang =
+                            isTerpasang(posm.stikerChiller) &&
+                            isTerpasang(posm.bannerKantin) &&
+                            isTerpasang(posm.taplakMeja) &&
+                            isTerpasang(posm.floorMat);
+                        const borderColor = allTerpasang ? '#D1FAE5' : '#FEF3C7';
+
+                        return (
+                            <Card
+                                key={posm.id}
+                                sx={{
+                                    ...cardStyle,
+                                    cursor: 'pointer',
+                                    borderLeft: `4px solid ${borderColor}`,
+                                    transition: 'all 0.2s',
+                                    '&:hover': { boxShadow: '0 4px 16px rgba(0,0,0,0.08)' },
+                                }}
+                                onClick={() => onEdit(posm)}
+                            >
+                                <CardContent sx={{ p: 1.5 }}>
+                                    <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+                                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                                            <Typography sx={{ fontSize: 12, fontWeight: 700, color: BLUE, lineHeight: 1.3, mb: 0.5 }}>
+                                                {posm.namaSekolah || '-'}
+                                            </Typography>
+                                            <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#1A1A1A' }}>
+                                                {kantinStr}
+                                            </Typography>
+                                            <Typography sx={{ fontSize: 10, color: '#8B95A5', mt: 0.25 }}>
+                                                {toDMY(posm.tanggal)}
+                                            </Typography>
+                                            <Box sx={{ display: 'flex', gap: 0.5, mt: 0.5, flexWrap: 'wrap' }}>
+                                                <StatusChip value={posm.stikerChiller} size="small" />
+                                                <StatusChip value={posm.bannerKantin} size="small" />
+                                                <StatusChip value={posm.taplakMeja} size="small" />
+                                                <StatusChip value={posm.floorMat} size="small" />
+                                            </Box>
                                         </Box>
-                                    );
-                                })}
-                            </List>
-                        )}
+                                        <Box sx={{ ml: 1, flexShrink: 0 }}>
+                                            <IconButton sx={{ color: BLUE, bgcolor: BLUE_SOFT, width: 36, height: 36 }}>
+                                                <EditIcon sx={{ fontSize: 18 }} />
+                                            </IconButton>
+                                        </Box>
+                                    </Box>
+                                </CardContent>
+                            </Card>
+                        );
+                    })
+                )}
 
+                {/* LIGHTBOX */}
                 <Dialog open={!!previewImage} onClose={() => setPreviewImage(null)} maxWidth="md" fullWidth
-                    PaperProps={{ sx: { bgcolor: 'rgba(0,0,0,0.95)', borderRadius: 2 } }}>
+                    PaperProps={{ sx: { bgcolor: 'rgba(0,0,0,0.95)', borderRadius: 3 } }}>
                     <DialogTitle sx={{ color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 1.5 }}>
                         <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Preview Foto</Typography>
                         <IconButton onClick={() => setPreviewImage(null)} sx={{ color: '#fff' }}><CloseIcon /></IconButton>
@@ -404,177 +552,215 @@ const Upload = ({ field, label }) => (
 
     /* ================= TAMPILAN FORM ================= */
     return (
-        <Box sx={{ maxWidth: 540, mx: 'auto', p: '14px 12px 40px', bgcolor: BG, minHeight: '100vh' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', mb: 1.5 }}>
-                <button onClick={() => setView('list')} style={{ width: 32, height: 32, border: 'none', borderRadius: 8, cursor: 'pointer', background: '#fff', color: BLUE, fontSize: 18, boxShadow: '0 1px 3px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>←</button>
-                <Box sx={{ ml: 1, flexGrow: 1, textAlign: 'center' }}>
-                    <Typography sx={{ fontSize: 15, fontWeight: 700, color: BLUE, lineHeight: 1.2 }}>{isEditMode ? 'Edit POSM (Read Only)' : 'Input POSM Baru'}</Typography>
-                    {isEditMode && <Typography sx={{ fontSize: 10.5, color: '#7a8a9a', mt: 0.2 }}>Hanya bisa ubah foto</Typography>}
+        <Box>
+            {/* Header dengan Tombol Back */}
+            <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
+                <IconButton
+                    onClick={() => { setView('list'); setEditingId(null); setFormData(getInitialFormData(user)); }}
+                    sx={{
+                        color: '#6B7280',
+                        bgcolor: 'white',
+                        border: '1px solid #E8ECF1',
+                        width: 36,
+                        height: 36,
+                        mr: 1.5,
+                        '&:hover': { bgcolor: '#F9FAFB' },
+                    }}
+                >
+                    <ChevronLeftIcon sx={{ fontSize: 20 }} />
+                </IconButton>
+                <Box sx={{ flexGrow: 1 }}>
+                    <Typography sx={{ fontSize: 18, fontWeight: 800, color: '#1A1A1A', lineHeight: 1.2 }}>
+                        {isEditMode ? 'Edit POSM' : 'Input POSM Baru'}
+                    </Typography>
+                    <Typography sx={{ fontSize: 11, color: '#8B95A5', mt: 0.25 }}>
+                        {isEditMode ? 'Hanya bisa ubah foto' : 'Isi data POSM dengan lengkap'}
+                    </Typography>
                 </Box>
             </Box>
 
-            {message.text && <Alert severity={message.type} sx={{ mb: 1.5, borderRadius: 1.5, fontSize: 12 }}>{message.text}</Alert>}
+            {message.text && <Alert severity={message.type} sx={{ mb: 2, borderRadius: 2, fontSize: 12 }}>{message.text}</Alert>}
 
             <form onSubmit={onSubmit}>
-                {/* Section 1: Info Transaksi */}
-                <Accordion expanded={expandedSections.s1} onChange={() => toggleSection('s1')} sx={accStyle}>
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={accSummaryStyle}><Typography sx={accTitleStyle}>1. Info Transaksi (Otomatis)</Typography></AccordionSummary>
-                    <AccordionDetails sx={{ py: 1.5, px: 1.5, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                        <Box sx={{ width: '100%', maxWidth: 360 }}>
-                            <TextField label="Tanggal" value={formData.tanggal} disabled size="small" fullWidth sx={tfDisabled} />
-                            <Stack direction="row" spacing={1}>
+                {/* Section 1: Info Personil */}
+                <Card sx={cardStyle}>
+                    <CardContent sx={{ p: 2.5 }}>
+                        <Typography sx={sectionTitleStyle}>
+                            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: BLUE }} />
+                            1. Info Personil (Otomatis)
+                        </Typography>
+                        <Grid container spacing={1.5}>
+                            <Grid size={12}>
+                                <TextField label="Tanggal" value={formData.tanggal} disabled size="small" fullWidth sx={tfDisabled} />
+                            </Grid>
+                            <Grid size={6}>
                                 <TextField label="Bulan" value={formData.bulan} disabled size="small" fullWidth sx={tfDisabled} />
+                            </Grid>
+                            <Grid size={6}>
                                 <TextField label="Tahun" value={formData.tahun} disabled size="small" fullWidth sx={tfDisabled} />
-                            </Stack>
-                            <Divider sx={{ my: 1 }} />
-                            <TextField label="Nama Personil" value={formData.namaPersonil} disabled size="small" fullWidth sx={tfDisabled} />
-                            <Stack direction="row" spacing={1}>
+                            </Grid>
+                            <Grid size={12}><Divider sx={{ my: 1 }} /></Grid>
+                            <Grid size={12}>
+                                <TextField label="User ID" value={formData.userid} disabled size="small" fullWidth sx={tfDisabled} />
+                            </Grid>
+                            <Grid size={12}>
+                                <TextField label="Nama Personil" value={formData.namaPersonil} disabled size="small" fullWidth sx={tfDisabled} />
+                            </Grid>
+                            <Grid size={6}>
                                 <TextField label="Role" value={formData.role} disabled size="small" fullWidth sx={tfDisabled} />
+                            </Grid>
+                            <Grid size={6}>
                                 <TextField label="Area" value={formData.area} disabled size="small" fullWidth sx={tfDisabled} />
-                            </Stack>
-                        </Box>
-                    </AccordionDetails>
-                </Accordion>
+                            </Grid>
+                            <Grid size={12}>
+                                <TextField label="Region" value={formData.region} disabled size="small" fullWidth sx={tfDisabled} />
+                            </Grid>
+                        </Grid>
+                    </CardContent>
+                </Card>
 
                 {/* Section 2: Sekolah & Kantin */}
-                <Accordion expanded={expandedSections.s2} onChange={() => toggleSection('s2')} sx={accStyle}>
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={accSummaryStyle}><Typography sx={accTitleStyle}>2. Pilih Sekolah & Kantin *</Typography></AccordionSummary>
-                    <AccordionDetails sx={{ py: 1.5, px: 1.5, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                        <Box sx={{ width: '100%', maxWidth: 360 }}>
-                            {isEditMode ? (
-                                <>
-                                    <TextField label="Nama Sekolah" value={formData.namaSekolah} disabled size="small" fullWidth sx={tfDisabled} />
-                                    <TextField label="Nama Kantin" value={formData.kantinName} disabled size="small" fullWidth sx={tfDisabled} />
-                                </>
-                            ) : (
-                                <>
-                                    <AutocompleteField label="Nama Sekolah" value={formData.namaSekolah} options={daftarSekolah} loading={loadingSekolah} onChange={(v) => setFormData(p => ({ ...p, namaSekolah: v || '', kantinName: '' }))} />
-                                    <AutocompleteField label="Nama Kantin" value={formData.kantinName} options={daftarKantin} loading={loadingKantin} disabled={!formData.namaSekolah} placeholder={formData.namaSekolah ? 'Cari kantin...' : 'Pilih sekolah dulu'} onChange={(v) => setFormData(p => ({ ...p, kantinName: v || '' }))} />
-                                </>
-                            )}
-                        </Box>
-                    </AccordionDetails>
-                </Accordion>
+                <Card sx={cardStyle}>
+                    <CardContent sx={{ p: 2.5 }}>
+                        <Typography sx={sectionTitleStyle}>
+                            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: GREEN }} />
+                            2. Pilih Sekolah & Kantin *
+                        </Typography>
+                        {isEditMode ? (
+                            <>
+                                <TextField label="Nama Sekolah" value={formData.namaSekolah} disabled size="small" fullWidth sx={tfDisabled} />
+                                <TextField label="Nama Kantin" value={formData.kantinName} disabled size="small" fullWidth sx={tfDisabled} />
+                            </>
+                        ) : (
+                            <>
+                                <AutocompleteField
+                                    label="Nama Sekolah"
+                                    value={formData.namaSekolah}
+                                    options={daftarSekolah}
+                                    loading={loadingSekolah}
+                                    onChange={(v) => setFormData(p => ({ ...p, namaSekolah: v || '', kantinName: '' }))}
+                                />
+                                <AutocompleteField
+                                    label="Nama Kantin"
+                                    value={formData.kantinName}
+                                    options={daftarKantin}
+                                    loading={loadingKantin}
+                                    disabled={!formData.namaSekolah}
+                                    placeholder={formData.namaSekolah ? 'Cari kantin...' : 'Pilih sekolah dulu'}
+                                    onChange={(v) => setFormData(p => ({ ...p, kantinName: v || '' }))}
+                                />
+                            </>
+                        )}
+                    </CardContent>
+                </Card>
 
                 {/* Section 3: Foto Absen */}
-                <Accordion expanded={expandedSections.s3} onChange={() => toggleSection('s3')} sx={accStyle}>
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={accSummaryStyle}><Typography sx={accTitleStyle}>3. Foto Absen di Kantin</Typography></AccordionSummary>
-                    <AccordionDetails sx={{ py: 1.5, px: 1.5 }}>
+                <Card sx={cardStyle}>
+                    <CardContent sx={{ p: 2.5 }}>
+                        <Typography sx={sectionTitleStyle}>
+                            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#8B5CF6' }} />
+                            3. Foto Absen di Kantin
+                        </Typography>
                         <Upload field="fotoAbsen" label="Foto Absen Survey" />
-                    </AccordionDetails>
-                </Accordion>
+                    </CardContent>
+                </Card>
 
                 {/* Section 4: Stiker Chiller */}
-                <Accordion expanded={expandedSections.s4} onChange={() => toggleSection('s4')} sx={accStyle}>
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={accSummaryStyle}><Typography sx={accTitleStyle}>4. Stiker Chiller</Typography></AccordionSummary>
-                    <AccordionDetails sx={{ py: 1.5, px: 1.5, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                        <Box sx={{ width: '100%', maxWidth: 360 }}>
-                            <Typography sx={{ fontSize: 11, fontWeight: 600, color: BLUE, mb: 1, textAlign: 'center' }}>Status Pemasangan</Typography>
-                            {isEditMode ? (
-                                <Box sx={{ mb: 1, display: 'flex', justifyContent: 'center' }}><StatusChip value={formData.stikerChiller} /></Box>
-                            ) : (
-                                <FormControl component="fieldset" sx={{ mb: 1, width: '100%', display: 'flex', alignItems: 'center' }}>
-                                    <RadioGroup row value={formData.stikerChiller} onChange={(e) => setFormData({ ...formData, stikerChiller: e.target.value })} sx={{ justifyContent: 'center' }}>
-                                        <FormControlLabel value="Terpasang" control={<Radio size="small" />} label={<Typography sx={{ fontSize: 12 }}>Terpasang</Typography>} />
-                                        <FormControlLabel value="Tidak Terpasang" control={<Radio size="small" />} label={<Typography sx={{ fontSize: 12 }}>Tidak Terpasang</Typography>} />
-                                    </RadioGroup>
-                                </FormControl>
-                            )}
-                            {formData.stikerChiller === 'Tidak Terpasang' && (
-                                <TextField label="Alasan Tidak Terpasang" name="alasanStikerChiller" value={formData.alasanStikerChiller} onChange={handleChange} size="small" fullWidth multiline rows={2} sx={isEditMode ? tfDisabled : tfNormal} disabled={isEditMode} />
-                            )}
-                        </Box>
-                        <Upload field="fotoStikerChiller" label="Foto After Terpasang" />
-                    </AccordionDetails>
-                </Accordion>
+                <Card sx={cardStyle}>
+                    <CardContent sx={{ p: 2.5 }}>
+                        <Typography sx={sectionTitleStyle}>
+                            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#EC4899' }} />
+                            4. Stiker Chiller
+                        </Typography>
+                        <StatusSection
+                            title="Stiker Chiller"
+                            color="#EC4899"
+                            statusField="stikerChiller"
+                            alasanField="alasanStikerChiller"
+                            fotoField="fotoStikerChiller"
+                        />
+                    </CardContent>
+                </Card>
 
                 {/* Section 5: Banner Kantin */}
-                <Accordion expanded={expandedSections.s5} onChange={() => toggleSection('s5')} sx={accStyle}>
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={accSummaryStyle}><Typography sx={accTitleStyle}>5. Banner Kantin</Typography></AccordionSummary>
-                    <AccordionDetails sx={{ py: 1.5, px: 1.5, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                        <Box sx={{ width: '100%', maxWidth: 360 }}>
-                            <Typography sx={{ fontSize: 11, fontWeight: 600, color: BLUE, mb: 1, textAlign: 'center' }}>Status Pemasangan</Typography>
-                            {isEditMode ? (
-                                <Box sx={{ mb: 1, display: 'flex', justifyContent: 'center' }}><StatusChip value={formData.bannerKantin} /></Box>
-                            ) : (
-                                <FormControl component="fieldset" sx={{ mb: 1, width: '100%', display: 'flex', alignItems: 'center' }}>
-                                    <RadioGroup row value={formData.bannerKantin} onChange={(e) => setFormData({ ...formData, bannerKantin: e.target.value })} sx={{ justifyContent: 'center' }}>
-                                        <FormControlLabel value="Terpasang" control={<Radio size="small" />} label={<Typography sx={{ fontSize: 12 }}>Terpasang</Typography>} />
-                                        <FormControlLabel value="Tidak Terpasang" control={<Radio size="small" />} label={<Typography sx={{ fontSize: 12 }}>Tidak Terpasang</Typography>} />
-                                    </RadioGroup>
-                                </FormControl>
-                            )}
-                            {formData.bannerKantin === 'Tidak Terpasang' && (
-                                <TextField label="Alasan Tidak Terpasang" name="alasanBannerKantin" value={formData.alasanBannerKantin} onChange={handleChange} size="small" fullWidth multiline rows={2} sx={isEditMode ? tfDisabled : tfNormal} disabled={isEditMode} />
-                            )}
-                        </Box>
-                        <Upload field="fotoBannerKantin" label="Foto After Terpasang" />
-                    </AccordionDetails>
-                </Accordion>
+                <Card sx={cardStyle}>
+                    <CardContent sx={{ p: 2.5 }}>
+                        <Typography sx={sectionTitleStyle}>
+                            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#F59E0B' }} />
+                            5. Banner Kantin
+                        </Typography>
+                        <StatusSection
+                            title="Banner Kantin"
+                            color="#F59E0B"
+                            statusField="bannerKantin"
+                            alasanField="alasanBannerKantin"
+                            fotoField="fotoBannerKantin"
+                        />
+                    </CardContent>
+                </Card>
 
                 {/* Section 6: Taplak Meja */}
-                <Accordion expanded={expandedSections.s6} onChange={() => toggleSection('s6')} sx={accStyle}>
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={accSummaryStyle}><Typography sx={accTitleStyle}>6. Taplak Meja</Typography></AccordionSummary>
-                    <AccordionDetails sx={{ py: 1.5, px: 1.5, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                        <Box sx={{ width: '100%', maxWidth: 360 }}>
-                            <Typography sx={{ fontSize: 11, fontWeight: 600, color: BLUE, mb: 1, textAlign: 'center' }}>Status Pemasangan</Typography>
-                            {isEditMode ? (
-                                <Box sx={{ mb: 1, display: 'flex', justifyContent: 'center' }}><StatusChip value={formData.taplakMeja} /></Box>
-                            ) : (
-                                <FormControl component="fieldset" sx={{ mb: 1, width: '100%', display: 'flex', alignItems: 'center' }}>
-                                    <RadioGroup row value={formData.taplakMeja} onChange={(e) => setFormData({ ...formData, taplakMeja: e.target.value })} sx={{ justifyContent: 'center' }}>
-                                        <FormControlLabel value="Terpasang" control={<Radio size="small" />} label={<Typography sx={{ fontSize: 12 }}>Terpasang</Typography>} />
-                                        <FormControlLabel value="Tidak Terpasang" control={<Radio size="small" />} label={<Typography sx={{ fontSize: 12 }}>Tidak Terpasang</Typography>} />
-                                    </RadioGroup>
-                                </FormControl>
-                            )}
-                            {formData.taplakMeja === 'Terpasang' && (
-                                <TextField label="Jumlah Taplak" name="jumlahTaplak" value={formData.jumlahTaplak} onChange={handleNumber} size="small" fullWidth type="tel" sx={isEditMode ? tfDisabled : tfNormal} disabled={isEditMode} />
-                            )}
-                            {formData.taplakMeja === 'Tidak Terpasang' && (
-                                <TextField label="Alasan Tidak Terpasang" name="alasanTaplakMeja" value={formData.alasanTaplakMeja} onChange={handleChange} size="small" fullWidth multiline rows={2} sx={isEditMode ? tfDisabled : tfNormal} disabled={isEditMode} />
-                            )}
-                        </Box>
-                        <Upload field="fotoTaplakMeja" label="Foto After Terpasang" />
-                    </AccordionDetails>
-                </Accordion>
+                <Card sx={cardStyle}>
+                    <CardContent sx={{ p: 2.5 }}>
+                        <Typography sx={sectionTitleStyle}>
+                            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#10B981' }} />
+                            6. Taplak Meja
+                        </Typography>
+                        <StatusSection
+                            title="Taplak Meja"
+                            color="#10B981"
+                            statusField="taplakMeja"
+                            alasanField="alasanTaplakMeja"
+                            jumlahField="jumlahTaplak"
+                            fotoField="fotoTaplakMeja"
+                        />
+                    </CardContent>
+                </Card>
 
                 {/* Section 7: Floor Mat */}
-                <Accordion expanded={expandedSections.s7} onChange={() => toggleSection('s7')} sx={accStyle}>
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={accSummaryStyle}><Typography sx={accTitleStyle}>7. Floor Mat</Typography></AccordionSummary>
-                    <AccordionDetails sx={{ py: 1.5, px: 1.5, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                        <Box sx={{ width: '100%', maxWidth: 360 }}>
-                            <Typography sx={{ fontSize: 11, fontWeight: 600, color: BLUE, mb: 1, textAlign: 'center' }}>Status Pemasangan</Typography>
-                            {isEditMode ? (
-                                <Box sx={{ mb: 1, display: 'flex', justifyContent: 'center' }}><StatusChip value={formData.floorMat} /></Box>
-                            ) : (
-                                <FormControl component="fieldset" sx={{ mb: 1, width: '100%', display: 'flex', alignItems: 'center' }}>
-                                    <RadioGroup row value={formData.floorMat} onChange={(e) => setFormData({ ...formData, floorMat: e.target.value })} sx={{ justifyContent: 'center' }}>
-                                        <FormControlLabel value="Terpasang" control={<Radio size="small" />} label={<Typography sx={{ fontSize: 12 }}>Terpasang</Typography>} />
-                                        <FormControlLabel value="Tidak Terpasang" control={<Radio size="small" />} label={<Typography sx={{ fontSize: 12 }}>Tidak Terpasang</Typography>} />
-                                    </RadioGroup>
-                                </FormControl>
-                            )}
-                            {formData.floorMat === 'Terpasang' && (
-                                <TextField label="Jumlah Floor Mat" name="jumlahFloorMat" value={formData.jumlahFloorMat} onChange={handleNumber} size="small" fullWidth type="tel" sx={isEditMode ? tfDisabled : tfNormal} disabled={isEditMode} />
-                            )}
-                            {formData.floorMat === 'Tidak Terpasang' && (
-                                <TextField label="Alasan Tidak Terpasang" name="alasanFloorMat" value={formData.alasanFloorMat} onChange={handleChange} size="small" fullWidth multiline rows={2} sx={isEditMode ? tfDisabled : tfNormal} disabled={isEditMode} />
-                            )}
-                        </Box>
-                        <Upload field="fotoFloorMat" label="Foto After Terpasang" />
-                    </AccordionDetails>
-                </Accordion>
+                <Card sx={cardStyle}>
+                    <CardContent sx={{ p: 2.5 }}>
+                        <Typography sx={sectionTitleStyle}>
+                            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#3B82F6' }} />
+                            7. Floor Mat
+                        </Typography>
+                        <StatusSection
+                            title="Floor Mat"
+                            color="#3B82F6"
+                            statusField="floorMat"
+                            alasanField="alasanFloorMat"
+                            jumlahField="jumlahFloorMat"
+                            fotoField="fotoFloorMat"
+                        />
+                    </CardContent>
+                </Card>
 
-                <button type="submit" disabled={loadingSubmit} style={{ width: '100%', maxWidth: 360, margin: '14px auto 0', display: 'block', border: 'none', cursor: loadingSubmit ? 'wait' : 'pointer', color: '#fff', background: 'linear-gradient(135deg,' + BLUE + ',' + BLUE_DARK + ')', fontWeight: 700, fontSize: 13.5, padding: 13, borderRadius: 8, boxShadow: '0 4px 14px rgba(0,84,166,0.3)', opacity: loadingSubmit ? 0.7 : 1 }}>
-                    {loadingSubmit ? <CircularProgress size={18} color="inherit" /> : null}
+                {/* Submit Button */}
+                <Button
+                    type="submit"
+                    variant="contained"
+                    fullWidth
+                    disabled={loadingSubmit}
+                    sx={{
+                        bgcolor: BLUE,
+                        '&:hover': { bgcolor: BLUE_DARK },
+                        borderRadius: 2,
+                        textTransform: 'none',
+                        fontWeight: 700,
+                        fontSize: 14,
+                        py: 1.5,
+                        boxShadow: '0 4px 16px rgba(0,84,166,0.25)',
+                        mb: 2,
+                    }}
+                >
+                    {loadingSubmit ? <CircularProgress size={20} color="inherit" /> : null}
                     {loadingSubmit ? 'Menyimpan...' : (isEditMode ? 'Update POSM' : 'Simpan POSM')}
-                </button>
+                </Button>
             </form>
 
             {/* LIGHTBOX */}
             <Dialog open={!!previewImage} onClose={() => setPreviewImage(null)} maxWidth="md" fullWidth
-                PaperProps={{ sx: { bgcolor: 'rgba(0,0,0,0.95)', borderRadius: 2 } }}>
+                PaperProps={{ sx: { bgcolor: 'rgba(0,0,0,0.95)', borderRadius: 3 } }}>
                 <DialogTitle sx={{ color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 1.5 }}>
                     <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Preview Foto</Typography>
                     <IconButton onClick={() => setPreviewImage(null)} sx={{ color: '#fff' }}><CloseIcon /></IconButton>
@@ -593,14 +779,22 @@ function AutocompleteField({ label, value, options, onChange, loading, disabled,
     const mergedOptions = current && !options.includes(current) ? [current, ...options] : options;
     return (
         <Autocomplete
-            options={mergedOptions} loading={loading} disabled={disabled} value={current}
+            options={mergedOptions}
+            loading={loading}
+            disabled={disabled}
+            value={current}
             onChange={(e, v) => onChange(v)}
             autoSelect={false}
-            sx={{ mb: 1 }}
+            sx={{ mb: 1.5 }}
             renderInput={(params) => (
-                <TextField {...params} label={label} placeholder={placeholder} required size="small"
+                <TextField
+                    {...params}
+                    label={label}
+                    placeholder={placeholder}
+                    required
+                    size="small"
                     sx={{
-                        '& .MuiOutlinedInput-root': { fontSize: 13, borderRadius: 1.5 },
+                        '& .MuiOutlinedInput-root': { fontSize: 13, borderRadius: 2 },
                         '& .MuiInputLabel-root': { fontSize: 11 },
                         ...(disabled ? {
                             '& .MuiInputBase-input.Mui-disabled': { color: '#000 !important', WebkitTextFillColor: '#000 !important', opacity: 1, fontWeight: 600 },
@@ -610,9 +804,19 @@ function AutocompleteField({ label, value, options, onChange, loading, disabled,
                     }}
                     InputProps={{
                         ...params.InputProps,
-                        endAdornment: (<>{loading ? <CircularProgress size={14} /> : null}{params.InputProps?.endAdornment}</>)
-                    }} />
+                        endAdornment: (
+                            <>
+                                {loading ? <CircularProgress size={14} /> : null}
+                                {params.InputProps?.endAdornment}
+                            </>
+                        ),
+                    }}
+                />
             )}
         />
     );
 }
+
+// Import tambahan
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import { Autocomplete } from '@mui/material';
