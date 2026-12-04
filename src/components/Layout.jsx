@@ -9,14 +9,13 @@ import LogoutIcon from '@mui/icons-material/Logout';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import StorefrontIcon from '@mui/icons-material/Storefront';
 import EventAvailableIcon from '@mui/icons-material/EventAvailable';
-import PersonAddAltIcon from '@mui/icons-material/PersonAddAlt';
 import { useAuth } from '../context/AuthContext';
 
+// ✅ HAPUS menu User, urutan: Absen, PO, POSM
 const menuItems = [
+    { path: '/input-absen', label: 'Absen', icon: <EventAvailableIcon /> },
     { path: '/input-po', label: 'PO', icon: <ReceiptLongIcon /> },
     { path: '/input-posm', label: 'POSM', icon: <StorefrontIcon /> },
-    { path: '/input-absen', label: 'Absen', icon: <EventAvailableIcon /> },
-    { path: '/add-user', label: 'User', icon: <PersonAddAltIcon /> },
 ];
 
 export default function Layout({ children }) {
@@ -28,7 +27,6 @@ export default function Layout({ children }) {
 
     useEffect(() => {
         setCurrentPath(location.pathname);
-        // Force re-render content saat route berubah (pengganti Fade)
         setContentKey(prev => prev + 1);
     }, [location.pathname]);
 
@@ -55,7 +53,7 @@ export default function Layout({ children }) {
             display: 'flex',
             flexDirection: 'column'
         }}>
-            {/* ===== TOP HEADER ===== */}
+            {/* ===== TOP HEADER - RATA TENGAH ===== */}
             <Box sx={{
                 position: 'sticky',
                 top: 0,
@@ -70,71 +68,75 @@ export default function Layout({ children }) {
                     px: 2,
                     py: 1.5,
                     display: 'flex',
+                    flexDirection: 'column',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
+                    justifyContent: 'center',
+                    textAlign: 'center',
                 }}>
-                    {/* Left: User Info */}
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flex: 1, minWidth: 0 }}>
+                    {/* Avatar + Nama di tengah */}
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
                         <Avatar sx={{
                             bgcolor: '#0054A6',
-                            width: 40,
-                            height: 40,
-                            fontSize: 16,
+                            width: 36,
+                            height: 36,
+                            fontSize: 15,
                             fontWeight: 700,
                             boxShadow: '0 2px 8px rgba(0,84,166,0.2)',
                         }}>
                             {user?.nama?.charAt(0).toUpperCase() || 'U'}
                         </Avatar>
-                        <Box sx={{ minWidth: 0, flex: 1 }}>
-                            <Typography sx={{
-                                fontSize: 13,
-                                fontWeight: 700,
-                                color: '#1A1A1A',
-                                lineHeight: 1.2,
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                            }}>
-                                {user?.nama || 'User'}
-                            </Typography>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25 }}>
-                                <Chip
-                                    label={user?.role || '-'}
-                                    size="small"
-                                    sx={{
-                                        height: 16,
-                                        fontSize: 9,
-                                        fontWeight: 700,
-                                        bgcolor: getRoleColor(user?.role),
-                                        color: 'white',
-                                        borderRadius: 1,
-                                    }}
-                                />
-                                <Typography sx={{ fontSize: 10, color: '#8B95A5' }}>
-                                    {user?.area} • {user?.region}
-                                </Typography>
-                            </Box>
-                        </Box>
+                        <Typography sx={{
+                            fontSize: 14,
+                            fontWeight: 700,
+                            color: '#1A1A1A',
+                        }}>
+                            {user?.nama || 'User'}
+                        </Typography>
                     </Box>
 
-                    {/* Right: Logout */}
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        <IconButton
-                            onClick={logout}
+                    {/* Role + Area di tengah */}
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                        <Chip
+                            label={user?.role || '-'}
                             size="small"
                             sx={{
-                                color: '#EF4444',
-                                bgcolor: '#FEE2E2',
-                                '&:hover': { bgcolor: '#FECACA' },
+                                height: 16,
+                                fontSize: 9,
+                                fontWeight: 700,
+                                bgcolor: getRoleColor(user?.role),
+                                color: 'white',
+                                borderRadius: 1,
                             }}
-                        >
-                            <LogoutIcon sx={{ fontSize: 18 }} />
-                        </IconButton>
+                        />
+                        <Typography sx={{ fontSize: 10, color: '#8B95A5' }}>
+                            {user?.area} • {user?.region}
+                        </Typography>
                     </Box>
+                </Box>
+
+                {/* Tombol Logout di pojok kanan atas */}
+                <Box sx={{
+                    position: 'absolute',
+                    top: 12,
+                    right: 12,
+                }}>
+                    <IconButton
+                        onClick={logout}
+                        size="small"
+                        sx={{
+                            color: '#EF4444',
+                            bgcolor: '#FEE2E2',
+                            width: 32,
+                            height: 32,
+                            '&:hover': { bgcolor: '#FECACA' },
+                        }}
+                    >
+                        <LogoutIcon sx={{ fontSize: 16 }} />
+                    </IconButton>
                 </Box>
             </Box>
 
-            {/* ===== MAIN CONTENT (Tanpa Transition) ===== */}
+            {/* ===== MAIN CONTENT ===== */}
             <Box sx={{
                 flex: 1,
                 maxWidth: 600,
@@ -143,7 +145,6 @@ export default function Layout({ children }) {
                 px: 2,
                 py: 2,
             }}>
-                {/* Key berubah saat route berubah → force re-mount content */}
                 <Box key={contentKey} sx={{ animation: 'fadeIn 0.2s ease' }}>
                     {children}
                 </Box>
@@ -210,9 +211,7 @@ export default function Layout({ children }) {
                                 }
                                 sx={{
                                     color: isActive ? '#0054A6' : '#8B95A5',
-                                    '&.Mui-selected': {
-                                        color: '#0054A6',
-                                    },
+                                    '&.Mui-selected': { color: '#0054A6' },
                                     '& .MuiBottomNavigationAction-label': {
                                         fontSize: 10,
                                         fontWeight: isActive ? 700 : 500,
@@ -227,23 +226,11 @@ export default function Layout({ children }) {
                     })}
                 </BottomNavigation>
 
-                {/* Home Indicator (iOS style) */}
-                <Box sx={{
-                    display: 'flex',
-                    justifyContent: 'center',
-                    pb: 1,
-                    pt: 0.5,
-                }}>
-                    <Box sx={{
-                        width: 40,
-                        height: 4,
-                        borderRadius: 2,
-                        bgcolor: '#D1D5DB',
-                    }} />
+                <Box sx={{ display: 'flex', justifyContent: 'center', pb: 1, pt: 0.5 }}>
+                    <Box sx={{ width: 40, height: 4, borderRadius: 2, bgcolor: '#D1D5DB' }} />
                 </Box>
             </Paper>
 
-            {/* CSS Animation (inline) */}
             <style>{`
                 @keyframes fadeIn {
                     from { opacity: 0; transform: translateY(4px); }

@@ -218,32 +218,124 @@ export default function InputPOSM() {
         finally { setLoadingSubmit(false); }
     };
 
-    /* ---------- UPLOAD WIDGET (CENTERED) ---------- */
-    const Upload = ({ field, label }) => (
-        <Box sx={{ mb: 1.5, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-            <Typography sx={{ fontSize: 11, fontWeight: 600, color: BLUE, mb: 0.5, textAlign: 'center' }}>{label}</Typography>
-            <label style={{ width: '100%', maxWidth: 280, border: '1.5px dashed ' + BLUE, background: '#f7fbff', color: BLUE, borderRadius: 8, padding: '8px', fontSize: 12, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-                {uploading[field] !== undefined ? <CircularProgress size={14} /> : 'Pilih Foto'}
-                {uploading[field] !== undefined ? ` Upload ${uploading[field]}%` : ''}
-                <input type="file" hidden accept="image/*" onChange={(e) => handleFile(e, field)} />
+    /* ---------- UPLOAD WIDGET (KAMERA + GALERI) ---------- */
+const Upload = ({ field, label }) => (
+    <Box sx={{ mb: 1.5 }}>
+        <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 0.75, textAlign: 'center' }}>
+            {label}
+        </Typography>
+
+        {/* Dua tombol: Kamera & Galeri */}
+        <Box sx={{ display: 'flex', gap: 1, mb: 1 }}>
+            {/* Tombol Kamera */}
+            <label style={{
+                flex: 1,
+                border: '2px dashed #D1D5DB',
+                background: '#F9FAFB',
+                color: '#0054A6',
+                borderRadius: 12,
+                padding: '10px 8px',
+                fontSize: 11,
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 4,
+                transition: 'all 0.2s',
+            }}>
+                📷 Kamera
+                <input
+                    type="file"
+                    hidden
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(e) => handleFile(e, field)}
+                />
             </label>
-            {formData[field] && (
-                <Box sx={{ mt: 1, position: 'relative', borderRadius: 1.5, overflow: 'hidden', boxShadow: '0 2px 6px rgba(0,0,0,0.1)', maxWidth: 200, border: '1px solid #e6ebf1', cursor: 'pointer' }}
-                    onClick={() => setPreviewImage(formData[field])}>
-                    <img src={formData[field]} alt={label} style={{ width: '100%', maxHeight: 120, objectFit: 'cover', display: 'block' }} />
-                    <Box sx={{ position: 'absolute', top: 4, right: 4, display: 'flex', gap: 0.5 }}>
-                        <Box sx={{ background: 'rgba(0,84,166,0.9)', color: '#fff', borderRadius: 5, padding: '3px 6px', fontSize: 10, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.3 }}>
-                            <ZoomInIcon sx={{ fontSize: 12 }} /> Lihat
-                        </Box>
-                        <button type="button" onClick={(e) => { e.stopPropagation(); delImage(field); }}
-                            style={{ background: 'rgba(211,47,47,0.9)', color: '#fff', border: 'none', borderRadius: 5, padding: '3px 6px', fontSize: 10, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
-                            Hapus
-                        </button>
-                    </Box>
-                </Box>
-            )}
+
+            {/* Tombol Galeri */}
+            <label style={{
+                flex: 1,
+                border: '2px dashed #D1D5DB',
+                background: '#F9FAFB',
+                color: '#0054A6',
+                borderRadius: 12,
+                padding: '10px 8px',
+                fontSize: 11,
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 4,
+                transition: 'all 0.2s',
+            }}>
+                🖼️ Galeri
+                <input
+                    type="file"
+                    hidden
+                    accept="image/*"
+                    onChange={(e) => handleFile(e, field)}
+                />
+            </label>
         </Box>
-    );
+
+        {uploading[field] !== undefined && (
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, mb: 1 }}>
+                <CircularProgress size={14} sx={{ color: '#0054A6' }} />
+                <Typography sx={{ fontSize: 10, color: '#0054A6' }}>Upload {uploading[field]}%</Typography>
+            </Box>
+        )}
+
+        {/* Preview Foto */}
+        {formData[field] && (
+            <Box sx={{
+                position: 'relative',
+                borderRadius: 2,
+                overflow: 'hidden',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
+                maxWidth: 200,
+                mx: 'auto',
+                border: '1px solid #E8ECF1',
+                cursor: 'pointer',
+            }}
+                onClick={() => setPreviewImage(formData[field])}>
+                <img src={formData[field]} alt={label} style={{ width: '100%', maxHeight: 120, objectFit: 'cover', display: 'block' }} />
+                <Box sx={{ position: 'absolute', top: 4, right: 4, display: 'flex', gap: 0.5 }}>
+                    <Box sx={{
+                        background: 'rgba(0,84,166,0.9)',
+                        color: '#fff',
+                        borderRadius: 1,
+                        padding: '4px 6px',
+                        fontSize: 10,
+                        fontWeight: 600,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 0.3,
+                    }}>
+                        <ZoomInIcon sx={{ fontSize: 12 }} /> Lihat
+                    </Box>
+                    <button type="button" onClick={(e) => { e.stopPropagation(); delImage(field); }}
+                        style={{
+                            background: 'rgba(239,68,68,0.9)',
+                            color: '#fff',
+                            border: 'none',
+                            borderRadius: 1,
+                            padding: '4px 6px',
+                            fontSize: 10,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                        }}>
+                        Hapus
+                    </button>
+                </Box>
+            </Box>
+        )}
+    </Box>
+);
 
     /* ---------- STATUS CHIP (CENTERED) ---------- */
     const StatusChip = ({ value }) => {
