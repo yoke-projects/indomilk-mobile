@@ -1,4 +1,4 @@
-// src/components/Login.jsx
+﻿// src/components/Login.jsx
 import React, { useState } from 'react';
 import {
     Container, Paper, TextField, Button, Typography, Box,
@@ -174,7 +174,7 @@ export default function Login() {
                         display="block"
                         sx={{ mt: 3, color: 'text.secondary', textAlign: 'center' }}
                     >
-                        � 2026 Indomilk Survey App
+                        © 2026 Indomilk Survey App
                     </Typography>
                 </Paper>
             </Container>
