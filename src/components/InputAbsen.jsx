@@ -387,25 +387,7 @@ export default function InputAbsen() {
                     Kamera
                     <input type="file" hidden accept="image/*" capture="environment" onChange={(e) => handleFile(e, field)} />
                 </label>
-                <label style={{
-                    flex: 1,
-                    border: '2px dashed #D1D5DB',
-                    background: '#F9FAFB',
-                    color: BLUE,
-                    borderRadius: 12,
-                    padding: '10px 8px',
-                    fontSize: 11,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 4,
-                }}>
-                    Galeri
-                    <input type="file" hidden accept="image/*" onChange={(e) => handleFile(e, field)} />
-                </label>
+                
             </Box>
 
             {uploading[field] !== undefined && (
