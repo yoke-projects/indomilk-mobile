@@ -1,4 +1,4 @@
-﻿// src/components/InputAbsen.jsx
+// src/components/InputAbsen.jsx
 import React, { useState, useEffect, useMemo } from 'react';
 import {
     TextField, CircularProgress, Alert, Box, Typography,
