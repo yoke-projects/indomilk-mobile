@@ -1,43 +1,34 @@
 // src/components/InputKirim.jsx
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-    TextField, CircularProgress, Alert, Box, Typography,
-    Card, CardContent, Chip, IconButton, Dialog, DialogContent,
-    DialogTitle, Button, Divider, Grid, ToggleButton, ToggleButtonGroup
+    Box, Typography, Button, TextField, Card, CardContent,
+    Chip, CircularProgress, Alert, Grid, Dialog, DialogTitle,
+    DialogContent, DialogActions, LinearProgress, IconButton,
+    Table, TableBody, TableCell, TableContainer, TableHead, TableRow
 } from '@mui/material';
-import CloseIcon from '@mui/icons-material/Close';
-import ZoomInIcon from '@mui/icons-material/ZoomIn';
-import EditIcon from '@mui/icons-material/Edit';
-import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import PendingIcon from '@mui/icons-material/Pending';
-import SearchIcon from '@mui/icons-material/Search';
+import {
+    LocalShipping as TruckIcon,
+    Close as CloseIcon,
+    Pending as PendingIcon,
+    Warning as WarningIcon,
+    CheckCircle as CheckCircleIcon,
+    Search as SearchIcon,
+    Save as SaveIcon,
+    PhotoCamera as CameraIcon,
+    Photo as GalleryIcon,
+    ZoomIn as ZoomInIcon,
+    History as HistoryIcon
+} from '@mui/icons-material';
+import { ref, onValue, push, set } from 'firebase/database';
 import { db } from '../firebase';
-import { ref, push, set, query, orderByChild, equalTo, get } from 'firebase/database';
-import { useAuth } from '../context/AuthContext';
 import { uploadToCloudinary } from '../utils/cloudinary';
-
-/* ================= HELPER TANGGAL ================= */
-const pad = (n) => String(n).padStart(2, '0');
-const serialToObj = (s) => { const ms = Math.round((s - 25569) * 86400 * 1000); const d = new Date(ms); return isNaN(d) ? null : d; };
-const toDMY = (v) => {
-    if (v == null || v === '') return '-';
-    if (typeof v === 'string') {
-        if (/^\d{2}\/\d{2}\/\d{4}$/.test(v)) return v;
-        if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { const [y,m,d]=v.split('-'); return `${d}/${m}/${y}`; }
-        if (/^\d{4}-\d{2}-\d{2}T/.test(v)) { const dt=new Date(v); if(!isNaN(dt)) return `${pad(dt.getDate())}/${pad(dt.getMonth()+1)}/${dt.getFullYear()}`; }
-        if (/^\d{4,5}(\.\d+)?$/.test(v.trim())) { const dt=serialToObj(Number(v)); if(dt) return `${pad(dt.getDate())}/${pad(dt.getMonth()+1)}/${dt.getFullYear()}`; }
-    }
-    if (typeof v === 'number' && v >= 30000 && v < 60000) { const dt=serialToObj(v); if(dt) return `${pad(dt.getDate())}/${pad(dt.getMonth()+1)}/${dt.getFullYear()}`; }
-    const dt = new Date(v); return isNaN(dt) ? '-' : `${pad(dt.getDate())}/${pad(dt.getMonth()+1)}/${dt.getFullYear()}`;
-};
-const toISO = (v) => {
-    if (v == null || v === '') return '';
-    if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
-    if (typeof v === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(v)) { const [d,m,y]=v.split('/'); return `${y}-${m}-${d}`; }
-    const dmy = toDMY(v); if (dmy !== '-') { const [d,m,y]=dmy.split('/'); return `${y}-${m}-${d}`; }
-    return '';
-};
+import { useAuth } from '../context/AuthContext';
+import {
+    calculateAllTotalsKirim,
+    formatTanggal,
+    parseTanggal,
+    formatCurrency
+} from '../utils/poKirimColumns';
 
 /* ================= KOMPRES GAMBAR ================= */
 const compressImage = (file, maxWidth = 800, quality = 0.6) => {
@@ -64,157 +55,306 @@ const compressImage = (file, maxWidth = 800, quality = 0.6) => {
     });
 };
 
-/* ================= WARNA & STYLE ================= */
-const BLUE = '#0054A6', BLUE_DARK = '#003d7a', BLUE_SOFT = '#e3f2fd';
-const GREEN = '#10B981', ORANGE = '#F59E0B', RED = '#EF4444', BG = '#F5F7FA';
+/* ================= WARNA ================= */
+const BLUE = '#0054A6', BLUE_DARK = '#003d7a';
+const GREEN = '#10B981', ORANGE = '#F59E0B', RED = '#EF4444';
 
-const cardStyle = { borderRadius: 3, border: '1px solid #E8ECF1', boxShadow: '0 2px 12px rgba(0,0,0,0.04)', mb: 1.5 };
-const sectionTitleStyle = { fontSize: 13, fontWeight: 700, color: '#1A1A1A', mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 };
-const tfStyle = {
-    mb: 1.5, '& .MuiOutlinedInput-root': { fontSize: 13, borderRadius: 2, bgcolor: 'white' },
-    '& .MuiInputLabel-root': { fontSize: 11, color: '#8B95A5' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E8ECF1' },
-};
-const tfDisabled = {
-    mb: 1.5, '& .MuiOutlinedInput-root': { fontSize: 13, borderRadius: 2, bgcolor: '#F9FAFB' },
-    '& .MuiInputBase-input.Mui-disabled': { color: '#1A1A1A !important', WebkitTextFillColor: '#1A1A1A !important', opacity: 1, fontWeight: 500 },
-    '& .MuiInputLabel-root.Mui-disabled': { color: '#8B95A5 !important', WebkitTextFillColor: '#8B95A5 !important', opacity: 1, fontSize: 11 },
-};
+/* ================= DEFINISI PRODUK ================= */
+const PRODUCT_KEYS = [
+    { key: 'uhtCokelat', label: 'UHT Cokelat', group: 'UHT' },
+    { key: 'uhtCokelatLess', label: 'UHT Cokelat Less', group: 'UHT' },
+    { key: 'uhtStroberi', label: 'UHT Stroberi', group: 'UHT' },
+    { key: 'uhtVanila', label: 'UHT Vanila', group: 'UHT' },
+    { key: 'uhtFullCream', label: 'UHT Full Cream', group: 'UHT' },
+    { key: 'botolStroberi', label: 'Botol Stroberi', group: 'Botol' },
+    { key: 'botolCokelat', label: 'Botol Cokelat', group: 'Botol' },
+    { key: 'botolMelon', label: 'Botol Melon', group: 'Botol' },
+    { key: 'yogurtOriginal', label: 'Yogurt Original', group: 'Yogurt' },
+    { key: 'yogurtBlueberry', label: 'Yogurt Blueberry', group: 'Yogurt' },
+    { key: 'yogurtStrawberry', label: 'Yogurt Strawberry', group: 'Yogurt' },
+];
 
-/* ================= STATE AWAL FORM KIRIM ================= */
-const getInitialKirimForm = (poData) => {
-    if (!poData) return {};
-    return {
-        ...poData,
-        tanggalPODatang: toISO(poData.tanggalPODatang) || '',
-        tglFakturTerbit: toISO(poData.tglFakturTerbit) || '',
-        nominalInvoice: poData.nominalInvoice ? String(poData.nominalInvoice) : '',
-        fotoSuratJalan: poData.fotoSuratJalan || '',
-        fotoInvoice: poData.fotoInvoice || '',
-        fotoBuktiPembayaran: poData.fotoBuktiPembayaran || '',
-        fotoBarangPODiantar: poData.fotoBarangPODiantar || '',
-        uhtCokelat: poData.uhtCokelat || '',
-        uhtCokelatLess: poData.uhtCokelatLess || '',
-        uhtStroberi: poData.uhtStroberi || '',
-        uhtVanila: poData.uhtVanila || '',
-        uhtFullCream: poData.uhtFullCream || '',
-        botolStroberi: poData.botolStroberi || '',
-        botolCokelat: poData.botolCokelat || '',
-        botolMelon: poData.botolMelon || '',
-        yogurtOriginal: poData.yogurtOriginal || '',
-        yogurtBlueberry: poData.yogurtBlueberry || '',
-        yogurtStrawberry: poData.yogurtStrawberry || '',
-    };
+/* ================= FORMAT ANGKA (tanpa padding nol) ================= */
+const formatAngka = (val) => {
+    const num = Number(val);
+    if (isNaN(num)) return '0';
+    return String(num);
 };
 
-const calculateAllTotals = (row) => {
-    const uhtKeys = ['uhtCokelat', 'uhtCokelatLess', 'uhtStroberi', 'uhtVanila', 'uhtFullCream'];
-    const botolKeys = ['botolStroberi', 'botolCokelat', 'botolMelon'];
-    const yogurtKeys = ['yogurtOriginal', 'yogurtBlueberry', 'yogurtStrawberry'];
-    const totalUHT = uhtKeys.reduce((sum, k) => sum + (Number(row[k]) || 0), 0);
-    const totalBotol = botolKeys.reduce((sum, k) => sum + (Number(row[k]) || 0), 0);
-    const totalYogurt = yogurtKeys.reduce((sum, k) => sum + (Number(row[k]) || 0), 0);
-    return { totalUHT, totalBotolCair: totalBotol, totalYogurt, totalQty: totalUHT + totalBotol + totalYogurt };
+/* ================= NORMALIZE NOMOR PO ================= */
+const normPO = (v) => String(v || '').trim().toLowerCase();
+
+/* ================= CEK SUDAH DATANG ================= */
+// Kosong / tidak valid = BELUM datang (masuk tab "Belum Dikirim")
+const isSudahDatang = (str) => {
+    if (!str || String(str).trim() === '') return false;
+    const tgl = parseTanggal(str);
+    if (!tgl) return false;
+    const t = new Date(tgl); t.setHours(0, 0, 0, 0);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    return t <= today;
 };
 
-/* ================= KOMPONEN UTAMA ================= */
+/* ================= MATCH KIRIM KE PO ================= */
+// Prioritas: poDataId (kalau ada), fallback ke nomorPO
+const matchKirim = (po, k) => {
+    if (k.poDataId && po.id && k.poDataId === po.id) return true;
+    const a = normPO(k.nomorPO), b = normPO(po.nomorPO);
+    return !!(a && b && a === b);
+};
+
+/* ================= HITUNG TOTAL TERKIRIM PER PO (akumulasi) ================= */
+const getTotalTerkirimByPO = (po, poKirimList) => {
+    const allRecords = poKirimList.filter(k => matchKirim(po, k));
+    // Hanya hitung record yang tanggalPODatang <= today
+    const datangRecords = allRecords.filter(r => isSudahDatang(r.tanggalPODatang));
+    const totals = { totalQty: 0 };
+    PRODUCT_KEYS.forEach(p => { totals[p.key] = 0; });
+
+    datangRecords.forEach(r => {
+        let qtyFromProducts = 0;
+        PRODUCT_KEYS.forEach(p => {
+            const val = Number(r[p.key]) || 0;
+            totals[p.key] += val;
+            qtyFromProducts += val;
+        });
+        const hasTotalQty = r.totalQty !== undefined && r.totalQty !== null && String(r.totalQty).trim() !== '';
+        totals.totalQty += hasTotalQty ? (Number(r.totalQty) || 0) : qtyFromProducts;
+    });
+
+    return { totals, records: datangRecords, count: datangRecords.length };
+};
+
+/* ================= HITUNG SISA ================= */
+const getSisaQty = (po, totalTerkirim) => {
+    const sisa = {};
+    PRODUCT_KEYS.forEach(p => {
+        const orderQty = Number(po[p.key]) || 0;
+        const kirimQty = totalTerkirim[p.key] || 0;
+        sisa[p.key] = Math.max(0, orderQty - kirimQty);
+    });
+    sisa.totalQty = Object.values(sisa).reduce((sum, v) => sum + v, 0);
+    return sisa;
+};
+
 export default function InputKirim() {
     const { user } = useAuth();
-    const [view, setView] = useState('list');
-    const [selectedPO, setSelectedPO] = useState(null);
-    const [kirimId, setKirimId] = useState(null);
-    const [poDataList, setPoDataList] = useState([]);
-    const [poKirimMap, setPoKirimMap] = useState({});
+    const [poData, setPoData] = useState([]);
+    const [poKirimData, setPoKirimData] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [activeTab, setActiveTab] = useState('belum');
     const [search, setSearch] = useState('');
-    const [statusTab, setStatusTab] = useState('belum');
-    const [kirimForm, setKirimForm] = useState({});
-    const [uploading, setUploading] = useState({});
-    const [loadingSubmit, setLoadingSubmit] = useState(false);
-    const [message, setMessage] = useState({ type: '', text: '' });
     const [previewImage, setPreviewImage] = useState(null);
+    const [formOpen, setFormOpen] = useState(false);
+    const [historyOpen, setHistoryOpen] = useState(false);
+    const [selectedPO, setSelectedPO] = useState(null);
+    const [formData, setFormData] = useState({});
+    const [uploading, setUploading] = useState({});
+    const [saving, setSaving] = useState(false);
+    const [message, setMessage] = useState({ type: '', text: '' });
 
-    /* ---------- FETCH DATA (FILTER BY AREA) ---------- */
-    const fetchData = async () => {
+    /* ================= FETCH DATA DARI 2 NODE ================= */
+    useEffect(() => {
         setLoading(true);
-        try {
-            const userArea = user?.area;
-            if (!userArea) return;
+        const userArea = user?.area;
 
-            // Fetch po_data berdasarkan area
-            const poSnap = await get(query(ref(db, 'po_data'), orderByChild('area'), equalTo(userArea)));
-            const poList = poSnap.exists() ? Object.keys(poSnap.val()).map(k => ({ id: k, ...poSnap.val()[k] })) : [];
+        const unsubPO = onValue(ref(db, 'po_data'), (snap) => {
+            const d = snap.val();
+            const list = d ? Object.keys(d).map(k => ({ id: k, ...d[k] })) : [];
+            const filtered = userArea ? list.filter(p => p.area === userArea) : list;
+            setPoData(filtered);
+        }, (err) => { console.error(err); setError('Gagal memuat PO.'); setLoading(false); });
 
-            // Fetch po_kirim_data berdasarkan area
-            const kirimSnap = await get(query(ref(db, 'po_kirim_data'), orderByChild('area'), equalTo(userArea)));
-            const kirimList = kirimSnap.exists() ? Object.keys(kirimSnap.val()).map(k => ({ id: k, ...kirimSnap.val()[k] })) : [];
+        const unsubKirim = onValue(ref(db, 'po_kirim_data'), (snap) => {
+            const d = snap.val();
+            const list = d ? Object.keys(d).map(k => ({ id: k, ...d[k] })) : [];
+            const filtered = userArea ? list.filter(k => k.area === userArea) : list;
+            setPoKirimData(filtered);
+            setLoading(false);
+        }, (err) => { console.error(err); setError('Gagal memuat data kirim.'); setLoading(false); });
 
-            const kirimMap = {};
-            kirimList.forEach(k => {
-                if (k.poDataId) kirimMap[k.poDataId] = k;
-            });
+        return () => { unsubPO(); unsubKirim(); };
+    }, [user?.area]);
 
-            setPoDataList(poList.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0)));
-            setPoKirimMap(kirimMap);
-        } catch (e) { console.error(e); }
-        finally { setLoading(false); }
-    };
-    useEffect(() => { fetchData(); }, [user?.area]);
+    /* ================= KATEGORISASI PO (3 TAB) ================= */
+    const categorizedPOs = useMemo(() => {
+        const belum = [];
+        const partial = [];
+        const full = [];
 
-    /* ---------- FILTERED LIST ---------- */
-    const filteredPOs = useMemo(() => {
-        const q = search.toLowerCase().trim();
-        return poDataList.filter(p => {
-            const sudahDikirim = !!poKirimMap[p.id];
-            if (statusTab === 'belum' && sudahDikirim) return false;
-            if (statusTab === 'sudah' && !sudahDikirim) return false;
-            if (q && !(
-                (p.namaSekolah || '').toLowerCase().includes(q) ||
-                (p.namaKantin || '').toLowerCase().includes(q) ||
-                (p.nomorPO || '').toLowerCase().includes(q)
-            )) return false;
-            return true;
+        poData.forEach(po => {
+            const { totals, records, count } = getTotalTerkirimByPO(po, poKirimData);
+            const orderTotals = calculateAllTotalsKirim(po);
+            const sisa = getSisaQty(po, totals);
+
+            const poWithInfo = {
+                ...po,
+                orderTotals,
+                totalTerkirim: totals,
+                totalSisa: sisa,
+                kirimCount: count,
+                kirimRecords: records,
+            };
+
+            if (count === 0) {
+                belum.push(poWithInfo);
+            } else if (totals.totalQty >= orderTotals.totalQty && orderTotals.totalQty > 0) {
+                full.push(poWithInfo);
+            } else {
+                partial.push(poWithInfo);
+            }
         });
-    }, [poDataList, poKirimMap, search, statusTab]);
 
-    /* ---------- OPEN FORM ---------- */
+        const sortFn = (a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0);
+        return {
+            belum: belum.sort(sortFn),
+            partial: partial.sort(sortFn),
+            full: full.sort(sortFn),
+        };
+    }, [poData, poKirimData]);
+
+    const currentList = categorizedPOs[activeTab] || [];
+    const filteredList = useMemo(() => {
+        if (!search.trim()) return currentList;
+        const q = search.toLowerCase().trim();
+        return currentList.filter(p =>
+            (p.nomorPO || '').toLowerCase().includes(q) ||
+            (p.namaSekolah || '').toLowerCase().includes(q) ||
+            (p.namaKantin || '').toLowerCase().includes(q)
+        );
+    }, [currentList, search]);
+
+    const stats = useMemo(() => ({
+        belum: categorizedPOs.belum.length,
+        partial: categorizedPOs.partial.length,
+        full: categorizedPOs.full.length,
+    }), [categorizedPOs]);
+
+    /* ================= OPEN FORM / HISTORY ================= */
     const openForm = (po) => {
+        if (activeTab === 'full') {
+            // Tab Full: hanya tampilkan history (read-only)
+            setSelectedPO(po);
+            setHistoryOpen(true);
+            return;
+        }
+
+        if (activeTab === 'partial') {
+            // Tab Partial: tampilkan history + tombol input tambahan
+            setSelectedPO(po);
+            setHistoryOpen(true);
+            return;
+        }
+
+        // Tab Belum: langsung buka form
+        const firstRecord = po.kirimRecords.length > 0 ? po.kirimRecords[0] : null;
+        const existingTglFaktur = firstRecord?.tglFakturTerbit || '';
+
         setSelectedPO(po);
-        const existingKirim = poKirimMap[po.id];
-        setKirimId(existingKirim ? existingKirim.id : null);
-        setKirimForm(getInitialKirimForm(existingKirim || po));
-        setView('form');
+        setFormData({
+            tanggalPODatang: '',
+            tglFakturTerbit: existingTglFaktur,
+            nominalInvoice: '',
+            fotoSuratJalan: '',
+            fotoInvoice: '',
+            fotoBuktiPembayaran: '',
+            fotoBarangPODiantar: '',
+            ...po.totalSisa,
+        });
         setMessage({ type: '', text: '' });
+        setFormOpen(true);
     };
 
-    /* ---------- HANDLERS ---------- */
-    const handleChange = (e) => setKirimForm(prev => ({ ...prev, [e.target.name]: e.target.value }));
-    const handleNumber = (e) => setKirimForm(prev => ({ ...prev, [e.target.name]: e.target.value.replace(/\D/g, '') }));
+    const openFormFromHistory = () => {
+        setHistoryOpen(false);
+        const firstRecord = selectedPO.kirimRecords.length > 0 ? selectedPO.kirimRecords[0] : null;
+        const existingTglFaktur = firstRecord?.tglFakturTerbit || '';
 
-    const handleFile = async (e, key) => {
-        const f = e.target.files[0]; if (!f) return;
-        if (!f.type.startsWith('image/')) return setMessage({ type: 'error', text: 'File harus gambar.' });
-        if (f.size > 10 * 1024 * 1024) return setMessage({ type: 'error', text: 'Maksimal 10MB.' });
-        setUploading(p => ({ ...p, [key]: 0 }));
+        setFormData({
+            tanggalPODatang: '',
+            tglFakturTerbit: existingTglFaktur,
+            nominalInvoice: '',
+            fotoSuratJalan: '',
+            fotoInvoice: '',
+            fotoBuktiPembayaran: '',
+            fotoBarangPODiantar: '',
+            ...selectedPO.totalSisa,
+        });
+        setMessage({ type: '', text: '' });
+        setFormOpen(true);
+    };
+
+    /* ================= HANDLERS ================= */
+    const handleFormChange = (e) => setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
+    const handleNumber = (e) => setFormData(prev => ({ ...prev, [e.target.name]: e.target.value.replace(/\D/g, '') }));
+
+    const handleUploadFoto = async (e, field) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        if (!f.type.startsWith('image/')) { setMessage({ type: 'error', text: 'File harus gambar.' }); return; }
+        if (f.size > 10 * 1024 * 1024) { setMessage({ type: 'error', text: 'Maksimal 10MB.' }); return; }
+        setUploading(p => ({ ...p, [field]: 0 }));
         try {
             const compressed = await compressImage(f, 800, 0.6);
-            const url = await uploadToCloudinary(compressed, pr => setUploading(p => ({ ...p, [key]: pr })));
-            setKirimForm(prev => ({ ...prev, [key]: url }));
+            const url = await uploadToCloudinary(compressed, pr => setUploading(p => ({ ...p, [field]: pr })));
+            setFormData(prev => ({ ...prev, [field]: url }));
             setMessage({ type: 'success', text: 'Foto berhasil diupload!' });
-        } catch (err) { setMessage({ type: 'error', text: 'Upload gagal: ' + err.message }); }
-        finally { setUploading(p => { const s = { ...p }; delete s[key]; return s; }); }
+        } catch (err) {
+            setMessage({ type: 'error', text: 'Upload gagal: ' + err.message });
+        } finally {
+            setUploading(p => { const s = { ...p }; delete s[field]; return s; });
+        }
     };
-    const delImage = (key) => setKirimForm(prev => ({ ...prev, [key]: '' }));
 
-    const onSubmit = async (e) => {
-        e.preventDefault(); setLoadingSubmit(true); setMessage({ type: '', text: '' });
-        if (!selectedPO) return;
+    const delImage = (field) => setFormData(prev => ({ ...prev, [field]: '' }));
+
+    /* ================= VALIDASI MANDATORY ================= */
+    const validateForm = () => {
+        const errors = [];
+        if (!formData.tanggalPODatang) {
+            errors.push('Tanggal PO Datang wajib diisi');
+        }
+        if (!formData.tglFakturTerbit || formData.tglFakturTerbit.trim() === '') {
+            errors.push('Tanggal Faktur Terbit wajib diisi');
+        }
+        if (!formData.nominalInvoice || formData.nominalInvoice.trim() === '' || Number(formData.nominalInvoice) === 0) {
+            errors.push('Nominal Invoice wajib diisi');
+        }
+        const fotoFields = [
+            { key: 'fotoSuratJalan', label: 'Foto Surat Jalan' },
+            { key: 'fotoInvoice', label: 'Foto Invoice' },
+            { key: 'fotoBuktiPembayaran', label: 'Foto Bukti Pembayaran' },
+            { key: 'fotoBarangPODiantar', label: 'Foto Barang Diantar' }
+        ];
+        fotoFields.forEach(f => {
+            if (!formData[f.key] || formData[f.key].trim() === '') {
+                errors.push(`${f.label} wajib diupload`);
+            }
+        });
+        return errors;
+    };
+
+    const handleFormSubmit = async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        setMessage({ type: '', text: '' });
+
+        const errors = validateForm();
+        if (errors.length > 0) {
+            setMessage({ type: 'error', text: errors.join('. ') + '.' });
+            setSaving(false);
+            return;
+        }
+
         try {
-            const totals = calculateAllTotals(kirimForm);
+            let totalQty = 0;
+            PRODUCT_KEYS.forEach(p => { totalQty += Number(formData[p.key]) || 0; });
+
             const dataToSave = {
-                ...kirimForm,
-                ...totals,
                 poDataId: selectedPO.id,
                 userid: user?.uid || user?.userid || '',
+                personilKirimPO: user?.nama || user?.namaPersonil || user?.displayName || '-',
                 namaPersonil: selectedPO.namaPersonil || '',
                 role: selectedPO.role || '',
                 area: selectedPO.area || '',
@@ -226,45 +366,61 @@ export default function InputKirim() {
                 bulan: selectedPO.bulan || '',
                 tahun: selectedPO.tahun || '',
                 tanggalPembuatanPO: selectedPO.tanggalPembuatanPO || '',
+                tanggalPODatang: formData.tanggalPODatang,
+                tglFakturTerbit: formData.tglFakturTerbit,
+                nominalInvoice: formData.nominalInvoice ? Number(formData.nominalInvoice) : 0,
+                fotoSuratJalan: formData.fotoSuratJalan,
+                fotoInvoice: formData.fotoInvoice,
+                fotoBuktiPembayaran: formData.fotoBuktiPembayaran,
+                fotoBarangPODiantar: formData.fotoBarangPODiantar,
+                ...PRODUCT_KEYS.reduce((acc, p) => { acc[p.key] = Number(formData[p.key]) || 0; return acc; }, {}),
+                totalUHT: ['uhtCokelat','uhtCokelatLess','uhtStroberi','uhtVanila','uhtFullCream']
+                    .reduce((sum, k) => sum + (Number(formData[k]) || 0), 0),
+                totalBotolCair: ['botolStroberi','botolCokelat','botolMelon']
+                    .reduce((sum, k) => sum + (Number(formData[k]) || 0), 0),
+                totalYogurt: ['yogurtOriginal','yogurtBlueberry','yogurtStrawberry']
+                    .reduce((sum, k) => sum + (Number(formData[k]) || 0), 0),
+                totalQty,
                 timestamp: new Date().toISOString(),
             };
 
-            if (kirimId) {
-                await set(ref(db, `po_kirim_data/${kirimId}`), dataToSave);
-                setMessage({ type: 'success', text: 'Data pengiriman berhasil diupdate!' });
-            } else {
-                const newRef = push(ref(db, 'po_kirim_data'));
-                await set(newRef, dataToSave);
-                setKirimId(newRef.key);
-                setMessage({ type: 'success', text: 'Data pengiriman berhasil disimpan!' });
-            }
+            const newRef = push(ref(db, 'po_kirim_data'));
+            await set(newRef, dataToSave);
 
-            await fetchData();
-            setTimeout(() => { setView('list'); setSelectedPO(null); setKirimId(null); }, 1200);
-        } catch (err) { setMessage({ type: 'error', text: 'Gagal: ' + err.message }); }
-        finally { setLoadingSubmit(false); }
+            setMessage({ type: 'success', text: 'Pengiriman berhasil dicatat!' });
+            setTimeout(() => { setFormOpen(false); setSelectedPO(null); setFormData({}); }, 1000);
+        } catch (err) {
+            setMessage({ type: 'error', text: 'Gagal: ' + err.message });
+        } finally {
+            setSaving(false);
+        }
     };
 
-    /* ---------- UPLOAD WIDGET ---------- */
-    const Upload = ({ field, label }) => (
+    /* ================= UPLOAD WIDGET ================= */
+    const UploadFoto = ({ field, label }) => (
         <Box sx={{ mb: 1.5 }}>
-            <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 0.75, textAlign: 'center' }}>{label}</Typography>
+            <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 0.75, textAlign: 'center' }}>
+                {label} <span style={{ color: RED }}>*</span>
+            </Typography>
             <Box sx={{ display: 'flex', gap: 1, mb: 1 }}>
                 <label style={{ flex: 1, border: '2px dashed #D1D5DB', background: '#F9FAFB', color: BLUE, borderRadius: 12, padding: '10px 8px', fontSize: 11, fontWeight: 600, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-                    Kamera<input type="file" hidden accept="image/*" capture="environment" onChange={(e) => handleFile(e, field)} />
+                    <CameraIcon sx={{ fontSize: 18 }} />Kamera
+                    <input type="file" hidden accept="image/*" capture="environment" onChange={(e) => handleUploadFoto(e, field)} />
                 </label>
                 <label style={{ flex: 1, border: '2px dashed #D1D5DB', background: '#F9FAFB', color: BLUE, borderRadius: 12, padding: '10px 8px', fontSize: 11, fontWeight: 600, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-                    Galeri<input type="file" hidden accept="image/*" onChange={(e) => handleFile(e, field)} />
+                    <GalleryIcon sx={{ fontSize: 18 }} />Galeri
+                    <input type="file" hidden accept="image/*" onChange={(e) => handleUploadFoto(e, field)} />
                 </label>
             </Box>
             {uploading[field] !== undefined && (
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, mb: 1 }}>
-                    <CircularProgress size={14} sx={{ color: BLUE }} /><Typography sx={{ fontSize: 10, color: BLUE }}>Upload {uploading[field]}%</Typography>
+                    <CircularProgress size={14} sx={{ color: BLUE }} />
+                    <Typography sx={{ fontSize: 10, color: BLUE }}>Upload {uploading[field]}%</Typography>
                 </Box>
             )}
-            {kirimForm[field] && (
-                <Box sx={{ position: 'relative', borderRadius: 2, overflow: 'hidden', boxShadow: '0 2px 8px rgba(0,0,0,0.08)', maxWidth: 200, mx: 'auto', border: '1px solid #E8ECF1', cursor: 'pointer' }} onClick={() => setPreviewImage(kirimForm[field])}>
-                    <img src={kirimForm[field]} alt={label} style={{ width: '100%', maxHeight: 120, objectFit: 'cover', display: 'block' }} />
+            {formData[field] && (
+                <Box sx={{ position: 'relative', borderRadius: 2, overflow: 'hidden', boxShadow: '0 2px 8px rgba(0,0,0,0.08)', maxWidth: 200, mx: 'auto', border: '1px solid #E8ECF1', cursor: 'pointer' }} onClick={() => setPreviewImage(formData[field])}>
+                    <img src={formData[field]} alt={label} style={{ width: '100%', maxHeight: 120, objectFit: 'cover', display: 'block' }} />
                     <Box sx={{ position: 'absolute', top: 4, right: 4, display: 'flex', gap: 0.5 }}>
                         <Box sx={{ background: 'rgba(0,84,166,0.9)', color: '#fff', borderRadius: 1, padding: '4px 6px', fontSize: 10, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.3 }}><ZoomInIcon sx={{ fontSize: 12 }} /> Lihat</Box>
                         <button type="button" onClick={(e) => { e.stopPropagation(); delImage(field); }} style={{ background: 'rgba(239,68,68,0.9)', color: '#fff', border: 'none', borderRadius: 1, padding: '4px 6px', fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>Hapus</button>
@@ -274,171 +430,416 @@ export default function InputKirim() {
         </Box>
     );
 
-    /* ================= TAMPILAN LIST ================= */
-    if (view === 'list') {
+    /* ================= RENDER HELPERS ================= */
+    const renderSisaBar = (po) => {
+        const order = po.orderTotals.totalQty || 0;
+        const terkirim = po.totalTerkirim.totalQty || 0;
+        const pct = order > 0 ? Math.round((terkirim / order) * 100) : 0;
+        const color = pct === 100 ? GREEN : pct === 0 ? RED : ORANGE;
         return (
-            <Box>
-                <Box sx={{ mb: 2 }}>
-                    <Typography sx={{ fontSize: 20, fontWeight: 800, color: '#1A1A1A', mb: 0.5 }}>Input Kiriman - Area {user?.area || '-'}</Typography>
-                    <Typography sx={{ fontSize: 12, color: '#8B95A5' }}>Kelola pengiriman PO area Anda</Typography>
+            <Box sx={{ width: '100%', minWidth: 100 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
+                    <Typography sx={{ fontSize: 10, fontWeight: 600, color }}>{pct}%</Typography>
+                    <Typography sx={{ fontSize: 10, color: '#8B95A5' }}>{formatAngka(terkirim)}/{formatAngka(order)}</Typography>
                 </Box>
-                {message.text && <Alert severity={message.type} sx={{ mb: 2, borderRadius: 2, fontSize: 12 }}>{message.text}</Alert>}
-
-                {/* Status Tab */}
-                <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
-                    <ToggleButtonGroup value={statusTab} exclusive onChange={(e, val) => val && setStatusTab(val)} size="small" fullWidth
-                        sx={{ '& .MuiToggleButton-root': { border: '1px solid #E8ECF1', textTransform: 'none', fontSize: 12, px: 2, borderRadius: 2, '&.Mui-selected': { bgcolor: BLUE_SOFT, color: BLUE, fontWeight: 600 } } }}>
-                        <ToggleButton value="belum">
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                <PendingIcon sx={{ fontSize: 14, color: ORANGE }} />
-                                Belum Dikirim ({poDataList.filter(p => !poKirimMap[p.id]).length})
-                            </Box>
-                        </ToggleButton>
-                        <ToggleButton value="sudah">
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                <CheckCircleIcon sx={{ fontSize: 14, color: GREEN }} />
-                                Sudah Dikirim ({Object.keys(poKirimMap).length})
-                            </Box>
-                        </ToggleButton>
-                    </ToggleButtonGroup>
-                </Box>
-
-                {/* Search */}
-                <Card sx={cardStyle}>
-                    <CardContent sx={{ p: 1.5 }}>
-                        <TextField fullWidth size="small" placeholder="Cari sekolah, kantin, atau nomor PO..." value={search} onChange={(e) => setSearch(e.target.value)}
-                            sx={{ '& .MuiOutlinedInput-root': { borderRadius: 2, fontSize: 12 }, '& .MuiInputLabel-root': { fontSize: 11 } }}
-                            InputProps={{ startAdornment: <SearchIcon sx={{ color: '#8B95A5', fontSize: 18, mr: 0.5 }} /> }} />
-                    </CardContent>
-                </Card>
-
-                {/* List */}
-                {loading ? (<Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress size={28} sx={{ color: BLUE }} /></Box>)
-                    : filteredPOs.length === 0 ? (<Card sx={cardStyle}><CardContent sx={{ p: 4, textAlign: 'center' }}><Typography sx={{ fontSize: 13, color: '#8B95A5' }}>{search ? 'Tidak ada PO yang cocok.' : `Tidak ada PO ${statusTab === 'belum' ? 'yang belum dikirim' : 'yang sudah dikirim'} di area ${user?.area}.`}</Typography></CardContent></Card>)
-                    : filteredPOs.map((po) => {
-                            const sudahDikirim = !!poKirimMap[po.id];
-                            const kirimData = poKirimMap[po.id];
-                            return (
-                                <Card key={po.id} sx={{ ...cardStyle, cursor: 'pointer', borderLeft: `4px solid ${sudahDikirim ? GREEN : ORANGE}`, transition: 'all 0.2s', '&:hover': { boxShadow: '0 4px 16px rgba(0,0,0,0.08)' } }} onClick={() => openForm(po)}>
-                                    <CardContent sx={{ p: 1.5 }}>
-                                        <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-                                            <Box sx={{ flex: 1, minWidth: 0 }}>
-                                                <Typography sx={{ fontSize: 12, fontWeight: 700, color: BLUE, lineHeight: 1.3, mb: 0.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{po.nomorPO || '-'}</Typography>
-                                                <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#1A1A1A' }}>{po.namaSekolah || '-'}</Typography>
-                                                <Typography sx={{ fontSize: 10, color: '#8B95A5', mt: 0.25 }}>{po.namaKantin || '-'} • {toDMY(po.tanggal)}</Typography>
-                                                {sudahDikirim && kirimData?.tanggalPODatang && (
-                                                    <Typography sx={{ fontSize: 10, color: GREEN, mt: 0.25, fontWeight: 600 }}>📦 Datang: {toDMY(kirimData.tanggalPODatang)}</Typography>
-                                                )}
-                                            </Box>
-                                            <Box sx={{ ml: 1, flexShrink: 0 }}>
-                                                <Chip icon={sudahDikirim ? <CheckCircleIcon sx={{ fontSize: 14 }} /> : <PendingIcon sx={{ fontSize: 14 }} />}
-                                                    label={sudahDikirim ? 'Sudah' : 'Belum'} size="small"
-                                                    sx={{ fontSize: 10, height: 22, borderRadius: 2, bgcolor: sudahDikirim ? '#D1FAE5' : '#FEF3C7', color: sudahDikirim ? '#065F46' : '#92400E', fontWeight: 600 }} />
-                                            </Box>
-                                        </Box>
-                                    </CardContent>
-                                </Card>
-                            );
-                        })
-                }
-
-                <Dialog open={!!previewImage} onClose={() => setPreviewImage(null)} maxWidth="md" fullWidth PaperProps={{ sx: { bgcolor: 'rgba(0,0,0,0.95)', borderRadius: 3 } }}>
-                    <DialogTitle sx={{ color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 1.5 }}>
-                        <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Preview Foto</Typography>
-                        <IconButton onClick={() => setPreviewImage(null)} sx={{ color: '#fff' }}><CloseIcon /></IconButton>
-                    </DialogTitle>
-                    <DialogContent sx={{ p: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 300 }}>
-                        {previewImage && <img src={previewImage} alt="Preview" style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain', borderRadius: 8 }} />}
-                    </DialogContent>
-                </Dialog>
+                <LinearProgress variant="determinate" value={pct} sx={{ height: 6, borderRadius: 3, bgcolor: '#F3F4F6', '& .MuiLinearProgress-bar': { bgcolor: color, borderRadius: 3 } }} />
             </Box>
         );
+    };
+
+    if (loading) {
+        return <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress size={32} sx={{ color: BLUE }} /></Box>;
     }
 
-    /* ================= TAMPILAN FORM ================= */
-    const totals = calculateAllTotals(kirimForm);
     return (
-        <Box>
-            <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-                <IconButton onClick={() => { setView('list'); setSelectedPO(null); setKirimId(null); }} sx={{ color: '#6B7280', bgcolor: 'white', border: '1px solid #E8ECF1', width: 36, height: 36, mr: 1.5, '&:hover': { bgcolor: '#F9FAFB' } }}><ChevronLeftIcon sx={{ fontSize: 20 }} /></IconButton>
-                <Box sx={{ flexGrow: 1 }}>
-                    <Typography sx={{ fontSize: 18, fontWeight: 800, color: '#1A1A1A', lineHeight: 1.2 }}>{kirimId ? 'Edit Kiriman' : 'Input Kiriman Baru'}</Typography>
-                    <Typography sx={{ fontSize: 11, color: '#8B95A5', mt: 0.25 }}>{selectedPO?.nomorPO || ''}</Typography>
-                </Box>
+        <Box sx={{ width: '100%', maxWidth: '100%' }}>
+            {/* Header */}
+            <Box sx={{ mb: 2 }}>
+                <Typography sx={{ fontSize: 20, fontWeight: 800, color: '#1A1A1A', mb: 0.25 }}>Input Kiriman</Typography>
+                <Typography sx={{ fontSize: 12, color: '#8B95A5' }}>Input pengiriman PO - Area {user?.area || '-'}</Typography>
             </Box>
+
+            {error && <Alert severity="error" sx={{ mb: 2, borderRadius: 2 }}>{error}</Alert>}
             {message.text && <Alert severity={message.type} sx={{ mb: 2, borderRadius: 2, fontSize: 12 }}>{message.text}</Alert>}
-            <form onSubmit={onSubmit}>
-                <Card sx={cardStyle}><CardContent sx={{ p: 2.5 }}>
-                    <Typography sx={sectionTitleStyle}><Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: BLUE }} /> Info PO</Typography>
-                    <Grid container spacing={1.5}>
-                        <Grid size={12}><TextField label="Nomor PO" value={selectedPO?.nomorPO || ''} disabled size="small" fullWidth sx={tfDisabled} /></Grid>
-                        <Grid size={12}><TextField label="Nama Sekolah" value={selectedPO?.namaSekolah || ''} disabled size="small" fullWidth sx={tfDisabled} /></Grid>
-                        <Grid size={12}><TextField label="Nama Kantin" value={selectedPO?.namaKantin || ''} disabled size="small" fullWidth sx={tfDisabled} /></Grid>
-                        <Grid size={6}><TextField label="Tanggal PO" value={toDMY(selectedPO?.tanggal) || ''} disabled size="small" fullWidth sx={tfDisabled} /></Grid>
-                        <Grid size={6}><TextField label="Nama Personil" value={selectedPO?.namaPersonil || ''} disabled size="small" fullWidth sx={tfDisabled} /></Grid>
-                    </Grid>
-                </CardContent></Card>
 
-                <Card sx={cardStyle}><CardContent sx={{ p: 2.5 }}>
-                    <Typography sx={sectionTitleStyle}><Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: GREEN }} /> Tanggal Pengiriman</Typography>
-                    <TextField label="Tanggal PO Datang" name="tanggalPODatang" type="date" value={kirimForm.tanggalPODatang || ''} onChange={handleChange} size="small" fullWidth InputLabelProps={{ shrink: true }} sx={tfStyle} />
-                    <TextField label="Tanggal Faktur Terbit" name="tglFakturTerbit" type="date" value={kirimForm.tglFakturTerbit || ''} onChange={handleChange} size="small" fullWidth InputLabelProps={{ shrink: true }} sx={tfStyle} />
-                </CardContent></Card>
-
-                <Card sx={cardStyle}><CardContent sx={{ p: 2.5 }}>
-                    <Typography sx={sectionTitleStyle}><Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#8B5CF6' }} /> Qty Produk (Editable)</Typography>
-                    <Typography sx={{ fontSize: 11, fontWeight: 700, color: '#6B7280', mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>UHT</Typography>
-                    <TextField label="Cokelat" name="uhtCokelat" value={kirimForm.uhtCokelat || ''} onChange={handleNumber} size="small" fullWidth type="tel" sx={tfStyle} />
-                    <TextField label="Cokelat Less Sugar" name="uhtCokelatLess" value={kirimForm.uhtCokelatLess || ''} onChange={handleNumber} size="small" fullWidth type="tel" sx={tfStyle} />
-                    <TextField label="Stroberi" name="uhtStroberi" value={kirimForm.uhtStroberi || ''} onChange={handleNumber} size="small" fullWidth type="tel" sx={tfStyle} />
-                    <TextField label="Vanila" name="uhtVanila" value={kirimForm.uhtVanila || ''} onChange={handleNumber} size="small" fullWidth type="tel" sx={tfStyle} />
-                    <TextField label="Full Cream" name="uhtFullCream" value={kirimForm.uhtFullCream || ''} onChange={handleNumber} size="small" fullWidth type="tel" sx={tfStyle} />
-                    <Chip label={`Total UHT: ${totals.totalUHT}`} size="small" variant="outlined" sx={{ mb: 1.5, fontSize: 10.5, fontWeight: 600, borderColor: BLUE, color: BLUE, bgcolor: BLUE_SOFT }} />
-                    <Divider sx={{ my: 1.5 }} />
-                    <Typography sx={{ fontSize: 11, fontWeight: 700, color: '#6B7280', mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>Botol Cair</Typography>
-                    <TextField label="Stroberi" name="botolStroberi" value={kirimForm.botolStroberi || ''} onChange={handleNumber} size="small" fullWidth type="tel" sx={tfStyle} />
-                    <TextField label="Cokelat" name="botolCokelat" value={kirimForm.botolCokelat || ''} onChange={handleNumber} size="small" fullWidth type="tel" sx={tfStyle} />
-                    <TextField label="Melon" name="botolMelon" value={kirimForm.botolMelon || ''} onChange={handleNumber} size="small" fullWidth type="tel" sx={tfStyle} />
-                    <Chip label={`Total Botol: ${totals.totalBotolCair}`} size="small" variant="outlined" sx={{ mb: 1.5, fontSize: 10.5, fontWeight: 600, borderColor: BLUE, color: BLUE, bgcolor: BLUE_SOFT }} />
-                    <Divider sx={{ my: 1.5 }} />
-                    <Typography sx={{ fontSize: 11, fontWeight: 700, color: '#6B7280', mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>Yogurt</Typography>
-                    <TextField label="Original" name="yogurtOriginal" value={kirimForm.yogurtOriginal || ''} onChange={handleNumber} size="small" fullWidth type="tel" sx={tfStyle} />
-                    <TextField label="Blueberry" name="yogurtBlueberry" value={kirimForm.yogurtBlueberry || ''} onChange={handleNumber} size="small" fullWidth type="tel" sx={tfStyle} />
-                    <TextField label="Strawberry" name="yogurtStrawberry" value={kirimForm.yogurtStrawberry || ''} onChange={handleNumber} size="small" fullWidth type="tel" sx={tfStyle} />
-                    <Chip label={`Total Yogurt: ${totals.totalYogurt}`} size="small" variant="outlined" sx={{ mb: 1.5, fontSize: 10.5, fontWeight: 600, borderColor: BLUE, color: BLUE, bgcolor: BLUE_SOFT }} />
-                    <Box sx={{ mt: 1.5, p: 1.5, bgcolor: BLUE_SOFT, borderRadius: 2, textAlign: 'center' }}>
-                        <Typography sx={{ fontSize: 10, color: '#7a8a9a', letterSpacing: 0.5, fontWeight: 600 }}>TOTAL QTY</Typography>
-                        <Typography sx={{ fontSize: 22, fontWeight: 800, color: BLUE, lineHeight: 1.1, mt: 0.5 }}>{totals.totalQty}</Typography>
-                    </Box>
-                </CardContent></Card>
-
-                <Card sx={cardStyle}><CardContent sx={{ p: 2.5 }}>
-                    <Typography sx={sectionTitleStyle}><Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: ORANGE }} /> Keuangan</Typography>
-                    <TextField label="Nominal Invoice (Rp)" name="nominalInvoice" value={kirimForm.nominalInvoice || ''} onChange={handleNumber} size="small" fullWidth type="tel" sx={tfStyle} />
-                </CardContent></Card>
-
-                <Card sx={cardStyle}><CardContent sx={{ p: 2.5 }}>
-                    <Typography sx={sectionTitleStyle}><Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#EC4899' }} /> Foto Dokumentasi</Typography>
-                    <Upload field="fotoSuratJalan" label="Foto Surat Jalan" />
-                    <Upload field="fotoInvoice" label="Foto Invoice" />
-                    <Upload field="fotoBuktiPembayaran" label="Foto Bukti Pembayaran" />
-                    <Upload field="fotoBarangPODiantar" label="Foto Barang PO Diantar" />
-                </CardContent></Card>
-
-                <Button type="submit" variant="contained" fullWidth disabled={loadingSubmit} sx={{ bgcolor: BLUE, '&:hover': { bgcolor: BLUE_DARK }, borderRadius: 2, textTransform: 'none', fontWeight: 700, fontSize: 14, py: 1.5, boxShadow: '0 4px 16px rgba(0,84,166,0.25)', mb: 2 }}>
-                    {loadingSubmit ? <CircularProgress size={20} color="inherit" /> : null}
-                    {loadingSubmit ? 'Menyimpan...' : (kirimId ? 'Update Kiriman' : 'Simpan Kiriman')}
+            {/* 3 TABS */}
+            <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
+                <Button onClick={() => setActiveTab('belum')} sx={{ flex: 1, textTransform: 'none', fontSize: 12, fontWeight: 600, py: 1, borderRadius: 999, bgcolor: activeTab === 'belum' ? RED : 'white', color: activeTab === 'belum' ? 'white' : RED, border: '1px solid', borderColor: activeTab === 'belum' ? RED : '#E8ECF1' }}>
+                    Belum Dikirim ({stats.belum})
                 </Button>
-            </form>
+                <Button onClick={() => setActiveTab('partial')} sx={{ flex: 1, textTransform: 'none', fontSize: 12, fontWeight: 600, py: 1, borderRadius: 999, bgcolor: activeTab === 'partial' ? ORANGE : 'white', color: activeTab === 'partial' ? 'white' : ORANGE, border: '1px solid', borderColor: activeTab === 'partial' ? ORANGE : '#E8ECF1' }}>
+                    Dikirim Sebagian ({stats.partial})
+                </Button>
+                <Button onClick={() => setActiveTab('full')} sx={{ flex: 1, textTransform: 'none', fontSize: 12, fontWeight: 600, py: 1, borderRadius: 999, bgcolor: activeTab === 'full' ? GREEN : 'white', color: activeTab === 'full' ? 'white' : GREEN, border: '1px solid', borderColor: activeTab === 'full' ? GREEN : '#E8ECF1' }}>
+                    Dikirim Sepenuhnya ({stats.full})
+                </Button>
+            </Box>
 
-            <Dialog open={!!previewImage} onClose={() => setPreviewImage(null)} maxWidth="md" fullWidth PaperProps={{ sx: { bgcolor: 'rgba(0,0,0,0.95)', borderRadius: 3 } }}>
-                <DialogTitle sx={{ color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 1.5 }}>
-                    <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Preview Foto</Typography>
-                    <IconButton onClick={() => setPreviewImage(null)} sx={{ color: '#fff' }}><CloseIcon /></IconButton>
+            {/* Search */}
+            <Card sx={{ mb: 2, borderRadius: 2, border: '1px solid #E8ECF1' }}>
+                <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+                    <TextField fullWidth size="small" placeholder="Cari nomor PO, sekolah, atau kantin..." value={search} onChange={(e) => setSearch(e.target.value)} sx={{ '& .MuiOutlinedInput-root': { borderRadius: 999, fontSize: 12 } }} InputProps={{ startAdornment: <SearchIcon sx={{ color: '#8B95A5', fontSize: 18, mr: 0.5 }} /> }} />
+                </CardContent>
+            </Card>
+
+            {/* Info */}
+            <Box sx={{ mb: 2, p: 1.5, bgcolor: '#EFF6FF', borderRadius: 2, border: '1px solid #BFDBFE' }}>
+                <Typography sx={{ fontSize: 10, color: '#1E40AF', lineHeight: 1.5 }}>
+                    {activeTab === 'belum' && '📦 PO yang belum ada record pengiriman (tanggalPODatang kosong/lebih dari hari ini). Klik untuk input pengiriman pertama.'}
+                    {activeTab === 'partial' && '⚠️ PO yang sudah ada pengiriman datang tapi qty belum penuh. Klik untuk lihat history + input tambahan (akumulasi).'}
+                    {activeTab === 'full' && '✅ PO yang qty terkirim = qty order (akumulasi semua kiriman). Klik untuk lihat history.'}
+                </Typography>
+            </Box>
+
+            {/* List PO */}
+            {filteredList.length === 0 ? (
+                <Card sx={{ borderRadius: 2, border: '1px solid #E8ECF1' }}>
+                    <CardContent sx={{ p: 4, textAlign: 'center' }}>
+                        <Typography sx={{ fontSize: 13, color: '#8B95A5' }}>
+                            {search ? 'Tidak ada PO yang cocok.' : `Tidak ada PO di kategori "${activeTab === 'belum' ? 'Belum Dikirim' : activeTab === 'partial' ? 'Dikirim Sebagian' : 'Dikirim Sepenuhnya'}".`}
+                        </Typography>
+                    </CardContent>
+                </Card>
+            ) : (
+                filteredList.map((po) => {
+                    const order = po.orderTotals.totalQty || 0;
+                    const terkirim = po.totalTerkirim.totalQty || 0;
+                    const sisa = po.totalSisa.totalQty || 0;
+                    return (
+                        <Card
+                            key={po.id}
+                            onClick={() => openForm(po)}
+                            sx={{
+                                borderRadius: 2, border: '1px solid #E8ECF1', mb: 1.5,
+                                cursor: 'pointer', transition: 'all 0.2s',
+                                '&:hover': { boxShadow: '0 4px 16px rgba(0,0,0,0.08)', transform: 'translateY(-1px)' },
+                            }}
+                        >
+                            <CardContent sx={{ p: 1.75, '&:last-child': { pb: 1.75 } }}>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
+                                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                                        <Typography sx={{ fontSize: 13, fontWeight: 700, color: BLUE, mb: 0.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                            {po.nomorPO || '-'}
+                                        </Typography>
+                                        <Typography sx={{ fontSize: 12, fontWeight: 600, color: '#1A1A1A' }}>{po.namaSekolah || '-'}</Typography>
+                                        <Typography sx={{ fontSize: 10, color: '#8B95A5', mt: 0.25 }}>
+                                            {po.namaKantin || '-'} • {formatTanggal(po.tanggal)}
+                                        </Typography>
+                                        {po.kirimCount > 0 && (
+                                            <Typography sx={{ fontSize: 10, color: GREEN, mt: 0.25, fontWeight: 600 }}>
+                                                📦 {po.kirimCount}x pengiriman • Terakhir: {formatTanggal(po.kirimRecords[po.kirimRecords.length - 1]?.tanggalPODatang)}
+                                            </Typography>
+                                        )}
+                                    </Box>
+                                    <Box sx={{ ml: 1, flexShrink: 0 }}>
+                                        {activeTab === 'full' ? (
+                                            <Chip icon={<CheckCircleIcon sx={{ fontSize: 14 }} />} label="Full" size="small" sx={{ height: 22, fontSize: 10, fontWeight: 700, bgcolor: '#D1FAE5', color: '#065F46', borderRadius: 2 }} />
+                                        ) : activeTab === 'partial' ? (
+                                            <Chip icon={<WarningIcon sx={{ fontSize: 14 }} />} label="Partial" size="small" sx={{ height: 22, fontSize: 10, fontWeight: 700, bgcolor: '#FEF3C7', color: '#92400E', borderRadius: 2 }} />
+                                        ) : (
+                                            <Chip icon={<PendingIcon sx={{ fontSize: 14 }} />} label="Belum" size="small" sx={{ height: 22, fontSize: 10, fontWeight: 700, bgcolor: '#FEE2E2', color: '#991B1B', borderRadius: 2 }} />
+                                        )}
+                                    </Box>
+                                </Box>
+
+                                {renderSisaBar(po)}
+
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 1, pt: 1, borderTop: '1px solid #F3F4F6' }}>
+                                    <Box sx={{ textAlign: 'center', flex: 1 }}>
+                                        <Typography sx={{ fontSize: 9, color: '#8B95A5' }}>Order</Typography>
+                                        <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#374151' }}>{formatAngka(order)}</Typography>
+                                    </Box>
+                                    <Box sx={{ textAlign: 'center', flex: 1, borderLeft: '1px solid #F3F4F6', borderRight: '1px solid #F3F4F6' }}>
+                                        <Typography sx={{ fontSize: 9, color: '#8B95A5' }}>Terkirim</Typography>
+                                        <Typography sx={{ fontSize: 12, fontWeight: 700, color: GREEN }}>{formatAngka(terkirim)}</Typography>
+                                    </Box>
+                                    <Box sx={{ textAlign: 'center', flex: 1 }}>
+                                        <Typography sx={{ fontSize: 9, color: '#8B95A5' }}>Sisa</Typography>
+                                        <Typography sx={{ fontSize: 12, fontWeight: 700, color: sisa > 0 ? ORANGE : GREEN }}>{formatAngka(sisa)}</Typography>
+                                    </Box>
+                                </Box>
+
+                                <Box sx={{ mt: 1, textAlign: 'center' }}>
+                                    <Typography sx={{ fontSize: 10, color: activeTab === 'full' ? GREEN : BLUE, fontWeight: 600 }}>
+                                        {activeTab === 'full' ? '📜 Klik untuk lihat history' : activeTab === 'partial' ? '📜 Klik untuk lihat history + input' : '✏️ Klik untuk input pengiriman'}
+                                    </Typography>
+                                </Box>
+                            </CardContent>
+                        </Card>
+                    );
+                })
+            )}
+
+            {/* ================= HISTORY DIALOG ================= */}
+            <Dialog open={historyOpen} onClose={() => setHistoryOpen(false)} maxWidth="md" fullWidth>
+                <DialogTitle sx={{ bgcolor: BLUE, color: 'white', fontWeight: 700, display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 1.5 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <HistoryIcon sx={{ fontSize: 20 }} /> History Kiriman PO
+                    </Box>
+                    <IconButton size="small" onClick={() => setHistoryOpen(false)} sx={{ color: 'white' }}>
+                        <CloseIcon sx={{ fontSize: 20 }} />
+                    </IconButton>
                 </DialogTitle>
-                <DialogContent sx={{ p: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 300 }}>
-                    {previewImage && <img src={previewImage} alt="Preview" style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain', borderRadius: 8 }} />}
+                <DialogContent dividers sx={{ p: 0, maxHeight: 600, overflow: 'auto' }}>
+                    {selectedPO && (
+                        <Box sx={{ p: 2.5 }}>
+                            {/* Info PO */}
+                            <Box sx={{ mb: 2, p: 1.5, bgcolor: '#F9FAFB', borderRadius: 2, border: '1px solid #E8ECF1' }}>
+                                <Typography sx={{ fontSize: 13, fontWeight: 700, color: BLUE, mb: 0.5 }}>{selectedPO.nomorPO || '-'}</Typography>
+                                <Typography sx={{ fontSize: 12, fontWeight: 600, color: '#1A1A1A' }}>{selectedPO.namaSekolah || '-'}</Typography>
+                                <Typography sx={{ fontSize: 11, color: '#8B95A5' }}>{selectedPO.namaKantin || '-'} • {formatTanggal(selectedPO.tanggal)}</Typography>
+                                <Typography sx={{ fontSize: 11, color: '#8B95A5', mt: 0.5 }}>Personil: {selectedPO.namaPersonil || '-'}</Typography>
+                            </Box>
+
+                            {/* Summary */}
+                            <Box sx={{ mb: 2, p: 1.5, bgcolor: activeTab === 'full' ? '#F0FDF4' : '#FEF3C7', borderRadius: 2, border: `1px solid ${activeTab === 'full' ? '#BBF7D0' : '#FDE68A'}` }}>
+                                <Typography sx={{ fontSize: 12, fontWeight: 700, color: activeTab === 'full' ? '#065F46' : '#92400E', mb: 1 }}>
+                                    {activeTab === 'full' ? '✅ Terkirim Sepenuhnya' : '⚠️ Terkirim Sebagian'}
+                                </Typography>
+                                <Grid container spacing={1}>
+                                    <Grid size={4}>
+                                        <Box sx={{ textAlign: 'center', p: 1, bgcolor: 'white', borderRadius: 1.5 }}>
+                                            <Typography sx={{ fontSize: 9, color: '#8B95A5' }}>Order</Typography>
+                                            <Typography sx={{ fontSize: 14, fontWeight: 700, color: '#374151' }}>{formatAngka(selectedPO.orderTotals.totalQty)}</Typography>
+                                        </Box>
+                                    </Grid>
+                                    <Grid size={4}>
+                                        <Box sx={{ textAlign: 'center', p: 1, bgcolor: 'white', borderRadius: 1.5 }}>
+                                            <Typography sx={{ fontSize: 9, color: '#8B95A5' }}>Terkirim</Typography>
+                                            <Typography sx={{ fontSize: 14, fontWeight: 700, color: GREEN }}>{formatAngka(selectedPO.totalTerkirim.totalQty)}</Typography>
+                                        </Box>
+                                    </Grid>
+                                    <Grid size={4}>
+                                        <Box sx={{ textAlign: 'center', p: 1, bgcolor: 'white', borderRadius: 1.5 }}>
+                                            <Typography sx={{ fontSize: 9, color: '#8B95A5' }}>Sisa</Typography>
+                                            <Typography sx={{ fontSize: 14, fontWeight: 700, color: ORANGE }}>{formatAngka(selectedPO.totalSisa.totalQty)}</Typography>
+                                        </Box>
+                                    </Grid>
+                                </Grid>
+                            </Box>
+
+                            {/* History Table */}
+                            <Typography sx={{ fontSize: 13, fontWeight: 700, color: '#1A1A1A', mb: 1 }}>
+                                📜 History Pengiriman ({selectedPO.kirimRecords.length}x)
+                            </Typography>
+                            {selectedPO.kirimRecords.length === 0 ? (
+                                <Typography sx={{ fontSize: 12, color: '#8B95A5', textAlign: 'center', py: 3 }}>Belum ada history pengiriman.</Typography>
+                            ) : (
+                                <TableContainer sx={{ border: '1px solid #E8ECF1', borderRadius: 2, mb: 2 }}>
+                                    <Table size="small">
+                                        <TableHead>
+                                            <TableRow>
+                                                <TableCell sx={{ bgcolor: '#F9FAFB', fontSize: 10, fontWeight: 700 }}>#</TableCell>
+                                                <TableCell sx={{ bgcolor: '#F9FAFB', fontSize: 10, fontWeight: 700 }}>Tgl Datang</TableCell>
+                                                <TableCell sx={{ bgcolor: '#F9FAFB', fontSize: 10, fontWeight: 700 }}>Tgl Faktur</TableCell>
+                                                <TableCell sx={{ bgcolor: '#F9FAFB', fontSize: 10, fontWeight: 700, textAlign: 'right' }}>Qty</TableCell>
+                                                <TableCell sx={{ bgcolor: '#F9FAFB', fontSize: 10, fontWeight: 700, textAlign: 'right' }}>Nominal</TableCell>
+                                                <TableCell sx={{ bgcolor: '#F9FAFB', fontSize: 10, fontWeight: 700 }}>Personil</TableCell>
+                                            </TableRow>
+                                        </TableHead>
+                                        <TableBody>
+                                            {selectedPO.kirimRecords.map((rec, idx) => (
+                                                <TableRow key={rec.id}>
+                                                    <TableCell sx={{ fontSize: 11 }}>{idx + 1}</TableCell>
+                                                    <TableCell sx={{ fontSize: 11 }}>{formatTanggal(rec.tanggalPODatang)}</TableCell>
+                                                    <TableCell sx={{ fontSize: 11 }}>{formatTanggal(rec.tglFakturTerbit)}</TableCell>
+                                                    <TableCell sx={{ fontSize: 11, textAlign: 'right', fontWeight: 600 }}>{formatAngka(rec.totalQty)}</TableCell>
+                                                    <TableCell sx={{ fontSize: 11, textAlign: 'right', color: GREEN }}>{formatCurrency(rec.nominalInvoice)}</TableCell>
+                                                    <TableCell sx={{ fontSize: 11 }}>{rec.personilKirimPO || '-'}</TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </TableContainer>
+                            )}
+
+                            {/* Breakdown per Produk */}
+                            <Typography sx={{ fontSize: 13, fontWeight: 700, color: '#1A1A1A', mb: 1 }}>📦 Detail per Produk</Typography>
+                            {['UHT', 'Botol', 'Yogurt'].map(group => {
+                                const groupKeys = PRODUCT_KEYS.filter(p => p.group === group);
+                                return (
+                                    <Box key={group} sx={{ mb: 1.5 }}>
+                                        <Typography sx={{ fontSize: 11, fontWeight: 700, color: BLUE, mb: 0.75, textTransform: 'uppercase' }}>{group}</Typography>
+                                        <Grid container spacing={1}>
+                                            {groupKeys.map(p => {
+                                                const orderQty = Number(selectedPO[p.key]) || 0;
+                                                const kirimQty = selectedPO.totalTerkirim[p.key] || 0;
+                                                const diff = orderQty - kirimQty;
+                                                return (
+                                                    <Grid size={{ xs: 12, sm: 4 }} key={p.key}>
+                                                        <Box sx={{ p: 1, bgcolor: '#F9FAFB', borderRadius: 1.5, border: '1px solid #E8ECF1' }}>
+                                                            <Typography sx={{ fontSize: 10, fontWeight: 600, color: '#374151', mb: 0.5 }}>{p.label}</Typography>
+                                                            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.25 }}>
+                                                                <Typography sx={{ fontSize: 9, color: '#8B95A5' }}>Order: {formatAngka(orderQty)}</Typography>
+                                                                <Typography sx={{ fontSize: 9, color: GREEN }}>Kirim: {formatAngka(kirimQty)}</Typography>
+                                                            </Box>
+                                                            <Typography sx={{ fontSize: 10, fontWeight: 700, color: diff === 0 ? GREEN : diff > 0 ? ORANGE : RED, textAlign: 'right' }}>
+                                                                {diff === 0 ? '✓ Match' : diff > 0 ? `Kurang ${formatAngka(diff)}` : `Lebih ${formatAngka(Math.abs(diff))}`}
+                                                            </Typography>
+                                                        </Box>
+                                                    </Grid>
+                                                );
+                                            })}
+                                        </Grid>
+                                    </Box>
+                                );
+                            })}
+                        </Box>
+                    )}
                 </DialogContent>
+                <DialogActions sx={{ p: 1.5, bgcolor: '#F9FAFB', justifyContent: 'space-between' }}>
+                    <Button onClick={() => setHistoryOpen(false)} sx={{ borderRadius: 2, color: '#6B7280' }}>Tutup</Button>
+                    {activeTab === 'partial' && (
+                        <Button variant="contained" onClick={openFormFromHistory} sx={{ bgcolor: BLUE, '&:hover': { bgcolor: BLUE_DARK }, borderRadius: 2 }}>
+                            Input Pengiriman Tambahan
+                        </Button>
+                    )}
+                </DialogActions>
+            </Dialog>
+
+            {/* ================= FORM DIALOG ================= */}
+            <Dialog open={formOpen} onClose={() => !saving && setFormOpen(false)} maxWidth="md" fullWidth>
+                <DialogTitle sx={{ bgcolor: BLUE, color: 'white', fontWeight: 700, display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 1.5 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <TruckIcon sx={{ fontSize: 20 }} /> Input Pengiriman PO
+                    </Box>
+                    <IconButton size="small" onClick={() => setFormOpen(false)} sx={{ color: 'white' }}>
+                        <CloseIcon sx={{ fontSize: 20 }} />
+                    </IconButton>
+                </DialogTitle>
+                <DialogContent dividers sx={{ p: 0, maxHeight: 600, overflow: 'auto' }}>
+                    {selectedPO && (
+                        <Box sx={{ p: 2.5 }}>
+                            {/* Info PO */}
+                            <Box sx={{ mb: 2, p: 1.5, bgcolor: '#F9FAFB', borderRadius: 2, border: '1px solid #E8ECF1' }}>
+                                <Typography sx={{ fontSize: 12, fontWeight: 700, color: BLUE, mb: 0.5 }}>{selectedPO.nomorPO || '-'}</Typography>
+                                <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#1A1A1A' }}>{selectedPO.namaSekolah || '-'}</Typography>
+                                <Typography sx={{ fontSize: 10, color: '#8B95A5' }}>{selectedPO.namaKantin || '-'} • {formatTanggal(selectedPO.tanggal)}</Typography>
+                                <Typography sx={{ fontSize: 10, color: '#8B95A5', mt: 0.25 }}>Personil: {selectedPO.namaPersonil || '-'}</Typography>
+                            </Box>
+
+                            {/* Ringkasan Qty Sisa */}
+                            <Box sx={{ mb: 2, p: 1.5, bgcolor: '#FEF3C7', borderRadius: 2, border: '1px solid #FDE68A' }}>
+                                <Typography sx={{ fontSize: 11, fontWeight: 700, color: '#92400E', mb: 1 }}>📦 Ringkasan Qty Sisa</Typography>
+                                <Grid container spacing={1}>
+                                    {['UHT', 'Botol', 'Yogurt'].map((group) => {
+                                        const groupKeys = PRODUCT_KEYS.filter(p => p.group === group);
+                                        const sisaSum = groupKeys.reduce((sum, p) => sum + (selectedPO.totalSisa[p.key] || 0), 0);
+                                        return (
+                                            <Grid size={4} key={group}>
+                                                <Box sx={{ textAlign: 'center', p: 1, bgcolor: 'white', borderRadius: 1.5 }}>
+                                                    <Typography sx={{ fontSize: 9, color: '#8B95A5' }}>{group}</Typography>
+                                                    <Typography sx={{ fontSize: 11, fontWeight: 700, color: ORANGE }}>Sisa: {formatAngka(sisaSum)}</Typography>
+                                                </Box>
+                                            </Grid>
+                                        );
+                                    })}
+                                </Grid>
+                            </Box>
+
+                            <form onSubmit={handleFormSubmit}>
+                                {/* Tanggal Pengiriman */}
+                                <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#1A1A1A', mb: 1 }}>📅 Tanggal Pengiriman</Typography>
+                                <Grid container spacing={1.5} sx={{ mb: 2 }}>
+                                    <Grid size={{ xs: 12, sm: 6 }}>
+                                        <TextField label="Tanggal PO Datang *" name="tanggalPODatang" type="date" value={formData.tanggalPODatang || ''}
+                                            onChange={handleFormChange} size="small" fullWidth InputLabelProps={{ shrink: true }} required
+                                            sx={{ '& .MuiOutlinedInput-root': { fontSize: 12, borderRadius: 2 } }} />
+                                    </Grid>
+                                    <Grid size={{ xs: 12, sm: 6 }}>
+                                        <TextField label="Tanggal Faktur Terbit *" name="tglFakturTerbit" type="date" value={formData.tglFakturTerbit || ''}
+                                            onChange={handleFormChange} size="small" fullWidth InputLabelProps={{ shrink: true }} required
+                                            helperText={formData.tglFakturTerbit ? 'Otomatis dari record pertama' : 'Wajib diisi'}
+                                            sx={{ '& .MuiOutlinedInput-root': { fontSize: 12, borderRadius: 2 } }} />
+                                    </Grid>
+                                </Grid>
+
+                                {/* Qty per Produk */}
+                                <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#1A1A1A', mb: 1 }}>📦 Qty yang Dikirim Kali Ini</Typography>
+                                <Typography sx={{ fontSize: 10, color: '#8B95A5', mb: 1.5 }}>Default = qty sisa. Bisa dikurangi jika tidak kirim semua.</Typography>
+
+                                {['UHT', 'Botol', 'Yogurt'].map(group => {
+                                    const groupKeys = PRODUCT_KEYS.filter(p => p.group === group);
+                                    return (
+                                        <Box key={group} sx={{ mb: 1.5 }}>
+                                            <Typography sx={{ fontSize: 10, fontWeight: 700, color: BLUE, mb: 0.75, textTransform: 'uppercase' }}>{group}</Typography>
+                                            <Grid container spacing={1}>
+                                                {groupKeys.map(p => {
+                                                    const orderQty = Number(selectedPO[p.key]) || 0;
+                                                    const kirimQty = selectedPO.totalTerkirim[p.key] || 0;
+                                                    const sisaQty = selectedPO.totalSisa[p.key] || 0;
+                                                    return (
+                                                        <Grid size={{ xs: 12, sm: 4 }} key={p.key}>
+                                                            <Box sx={{ p: 1, bgcolor: '#F9FAFB', borderRadius: 1.5, border: '1px solid #E8ECF1' }}>
+                                                                <Typography sx={{ fontSize: 10, fontWeight: 600, color: '#374151', mb: 0.5 }}>{p.label}</Typography>
+                                                                <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
+                                                                    <Typography sx={{ fontSize: 9, color: '#8B95A5' }}>Order: {formatAngka(orderQty)}</Typography>
+                                                                    <Typography sx={{ fontSize: 9, color: GREEN }}>Kirim: {formatAngka(kirimQty)}</Typography>
+                                                                </Box>
+                                                                <TextField
+                                                                    name={p.key}
+                                                                    value={formData[p.key] || '0'}
+                                                                    onChange={handleNumber}
+                                                                    size="small"
+                                                                    fullWidth
+                                                                    type="tel"
+                                                                    inputProps={{ max: sisaQty, min: 0 }}
+                                                                    sx={{
+                                                                        '& .MuiOutlinedInput-root': { fontSize: 12, borderRadius: 1.5, bgcolor: 'white', fontWeight: 700 },
+                                                                        '& .MuiOutlinedInput-notchedOutline': { borderColor: ORANGE },
+                                                                    }}
+                                                                />
+                                                                <Typography sx={{ fontSize: 9, color: ORANGE, mt: 0.25, textAlign: 'right' }}>
+                                                                    Maks: {formatAngka(sisaQty)}
+                                                                </Typography>
+                                                            </Box>
+                                                        </Grid>
+                                                    );
+                                                })}
+                                            </Grid>
+                                        </Box>
+                                    );
+                                })}
+
+                                {/* Nominal Invoice */}
+                                <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#1A1A1A', mb: 1, mt: 2 }}>💰 Keuangan <span style={{ color: RED }}>*</span></Typography>
+                                <TextField label="Nominal Invoice (Rp) *" name="nominalInvoice" value={formData.nominalInvoice || ''}
+                                    onChange={handleNumber} size="small" fullWidth type="tel" placeholder="0" required
+                                    sx={{ mb: 2, '& .MuiOutlinedInput-root': { fontSize: 12, borderRadius: 2 } }} />
+
+                                {/* Foto-foto (semua mandatory) */}
+                                <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#1A1A1A', mb: 1 }}>📷 Foto Dokumentasi <span style={{ color: RED }}>*</span></Typography>
+                                <Typography sx={{ fontSize: 10, color: '#8B95A5', mb: 1.5 }}>Semua foto wajib diupload</Typography>
+                                <Grid container spacing={1}>
+                                    {['fotoSuratJalan', 'fotoInvoice', 'fotoBuktiPembayaran', 'fotoBarangPODiantar'].map(field => (
+                                        <Grid size={{ xs: 12, sm: 6 }} key={field}>
+                                            <UploadFoto field={field} label={field.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase())} />
+                                        </Grid>
+                                    ))}
+                                </Grid>
+
+                                <Button
+                                    type="submit"
+                                    variant="contained"
+                                    fullWidth
+                                    disabled={saving}
+                                    startIcon={saving ? <CircularProgress size={18} color="inherit" /> : <SaveIcon />}
+                                    sx={{ mt: 2, bgcolor: BLUE, '&:hover': { bgcolor: BLUE_DARK }, borderRadius: 2, textTransform: 'none', fontWeight: 700, fontSize: 13, py: 1.2 }}
+                                >
+                                    {saving ? 'Menyimpan...' : 'Simpan Pengiriman'}
+                                </Button>
+                            </form>
+                        </Box>
+                    )}
+                </DialogContent>
+            </Dialog>
+
+            {/* Lightbox */}
+            <Dialog open={!!previewImage} onClose={() => setPreviewImage(null)} maxWidth="lg">
+                <IconButton onClick={() => setPreviewImage(null)} sx={{ position: 'absolute', right: 8, top: 8, bgcolor: 'rgba(0,0,0,0.5)', color: 'white', zIndex: 1 }}>
+                    <CloseIcon sx={{ fontSize: 20 }} />
+                </IconButton>
+                <Box component="img" src={previewImage} sx={{ display: 'block', maxWidth: '90vw', maxHeight: '90vh' }} />
             </Dialog>
         </Box>
     );
