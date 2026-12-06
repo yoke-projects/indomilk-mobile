@@ -1,4 +1,4 @@
-﻿// src/components/InputPOSM.jsx
+// src/components/InputPOSM.jsx
 import React, { useState, useEffect, useMemo } from 'react';
 import {
     TextField, CircularProgress, Alert, Box, Typography,
