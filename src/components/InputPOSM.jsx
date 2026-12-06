@@ -20,10 +20,9 @@ import RestaurantMenuIcon from '@mui/icons-material/RestaurantMenu';
 import { db } from '../firebase';
 import { ref, push, set, query, orderByChild, equalTo, get } from 'firebase/database';
 import { useAuth } from '../context/AuthContext';
-import { fetchDaftarSekolah, fetchKantinBySekolah } from '../utils/surveySearch';
 import { uploadToCloudinary } from '../utils/cloudinary';
 
-/* ================= HELPER AMAN (FIX ERROR #1) ================= */
+/* ================= HELPER AMAN ================= */
 const toStr = (v) => (v == null ? '' : String(v));
 
 /* ================= HELPER TANGGAL ================= */
@@ -32,11 +31,11 @@ const toDMY = (v) => {
     if (v == null || v === '') return '-';
     const s = toStr(v);
     if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) return s;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) { const [y,m,d]=s.split('-'); return `${d}/${m}/${y}`; }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) { const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; }
     const dt = new Date(v);
-    return isNaN(dt) ? '-' : `${pad(dt.getDate())}/${pad(dt.getMonth()+1)}/${dt.getFullYear()}`;
+    return isNaN(dt) ? '-' : `${pad(dt.getDate())}/${pad(dt.getMonth() + 1)}/${dt.getFullYear()}`;
 };
-const getNamaBulan = (date) => ['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'][date.getMonth()];
+const getNamaBulan = (date) => ['JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI', 'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'][date.getMonth()];
 
 /* ================= HELPER STATUS ================= */
 const isTerpasang = (value) => {
@@ -73,7 +72,6 @@ const compressImage = (file, maxWidth = 800, quality = 0.6) => {
 /* ================= WARNA & STYLE ================= */
 const BLUE = '#0054A6', BLUE_DARK = '#003d7a', BLUE_SOFT = '#e3f2fd';
 const GREEN = '#10B981', ORANGE = '#F59E0B', RED = '#EF4444';
-
 const cardStyle = { borderRadius: 3, border: '1px solid #E8ECF1', boxShadow: '0 2px 12px rgba(0,0,0,0.04)', mb: 1.5 };
 const tfStyle = {
     mb: 1.5, '& .MuiOutlinedInput-root': { fontSize: 13, borderRadius: 2, bgcolor: 'white' },
@@ -85,7 +83,7 @@ const tfDisabled = {
     '& .MuiInputLabel-root.Mui-disabled': { color: '#8B95A5 !important', WebkitTextFillColor: '#8B95A5 !important', opacity: 1, fontSize: 11 },
 };
 
-/* ================= SECTION TITLE (FIX ERROR #2: pakai Box, bukan Typography-p) ================= */
+/* ================= SECTION TITLE ================= */
 const SectionTitle = ({ dotColor, children }) => (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
         <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: dotColor, flexShrink: 0 }} />
@@ -120,6 +118,45 @@ const getInitialFormData = (user) => {
     };
 };
 
+// src/components/InputPOSM.jsx
+
+/* ================= AUTOCOMPLETE FIELD (MUI v9) ================= */
+function AutocompleteField({ label, value, options, onChange, loading, disabled, placeholder }) {
+    const current = value || '';
+    const mergedOptions = current && !options.includes(current) ? [current, ...options] : options;
+
+    return (
+        <Autocomplete
+            options={mergedOptions}
+            loading={loading}
+            disabled={disabled}
+            value={current}
+            onChange={(e, v) => onChange(v)}
+            freeSolo
+            sx={{ mb: 1.5 }}
+            renderInput={(params) => (
+                <TextField
+                    {...params}
+                    label={label}
+                    placeholder={placeholder}
+                    required
+                    size="small"
+                    disabled={disabled}
+                    sx={{
+                        '& .MuiOutlinedInput-root': { fontSize: 13, borderRadius: 2 },
+                        '& .MuiInputLabel-root': { fontSize: 11 },
+                        ...(disabled ? {
+                            '& .MuiInputBase-input.Mui-disabled': { color: '#000 !important', WebkitTextFillColor: '#000 !important', opacity: 1, fontWeight: 600 },
+                            '& .MuiInputLabel-root.Mui-disabled': { color: BLUE, WebkitTextFillColor: BLUE, opacity: 1, fontWeight: 600 },
+                            '& .MuiOutlinedInput-notchedOutline': { borderColor: '#bbdefb', bgcolor: BLUE_SOFT },
+                        } : {}),
+                    }}
+                />
+            )}
+        />
+    );
+}
+
 /* ================= KOMPONEN UTAMA ================= */
 export default function InputPOSM() {
     const { user } = useAuth();
@@ -138,14 +175,13 @@ export default function InputPOSM() {
     const [previewImage, setPreviewImage] = useState(null);
     const [search, setSearch] = useState('');
     const [statusTab, setStatusTab] = useState('all');
-
     const isEditMode = editingId !== null;
+    const userArea = user?.area || '';
 
     /* ---------- FETCH RIWAYAT (by area) ---------- */
     const fetchUserPOSM = async () => {
         setLoadingList(true);
         try {
-            const userArea = user?.area;
             if (!userArea) { setPosmList([]); setLoadingList(false); return; }
             const snap = await get(query(ref(db, 'posm_data'), orderByChild('area'), equalTo(userArea)));
             const list = snap.exists() ? Object.keys(snap.val()).map(k => ({ id: k, ...snap.val()[k] })) : [];
@@ -154,7 +190,7 @@ export default function InputPOSM() {
         } catch (e) { console.error(e); }
         finally { setLoadingList(false); }
     };
-    useEffect(() => { if (view === 'list') fetchUserPOSM(); }, [view, user?.area]);
+    useEffect(() => { if (view === 'list') fetchUserPOSM(); }, [view, userArea]);
 
     /* ---------- HITUNG KEMAJUAN ---------- */
     const getProgress = (posm) => {
@@ -162,13 +198,13 @@ export default function InputPOSM() {
         return { terpasang, total: POSM_ITEMS.length, pct: Math.round((terpasang / POSM_ITEMS.length) * 100) };
     };
 
-    /* ---------- FILTERED LIST (FIX ERROR #1 pakai toStr) ---------- */
+    /* ---------- FILTERED LIST ---------- */
     const filteredList = useMemo(() => {
         return posmList.filter(p => {
             if (search.trim()) {
                 const q = search.toLowerCase().trim();
                 const match = toStr(p.namaSekolah).toLowerCase().includes(q) ||
-                                            toStr(p.kantinName).toLowerCase().includes(q);
+                    toStr(p.kantinName).toLowerCase().includes(q);
                 if (!match) return false;
             }
             const prog = getProgress(p);
@@ -178,18 +214,78 @@ export default function InputPOSM() {
         });
     }, [posmList, search, statusTab]);
 
-    /* ---------- SEKOLAH & KANTIN ---------- */
-    useEffect(() => {
-        if (view === 'form') {
-            setLoadingSekolah(true);
-            fetchDaftarSekolah().then(setDaftarSekolah).finally(() => setLoadingSekolah(false));
-        }
-    }, [view]);
-    useEffect(() => {
-        if (!formData.namaSekolah || view !== 'form') { setDaftarKantin([]); return; }
-        setLoadingKantin(true);
-        fetchKantinBySekolah(formData.namaSekolah).then(setDaftarKantin).finally(() => setLoadingKantin(false));
-    }, [formData.namaSekolah, view]);
+    /* ---------- FETCH SEKOLAH DARI survei_data (FILTER BY AREA USER) ---------- */
+useEffect(() => {
+    if (view !== 'form') return;
+    setLoadingSekolah(true);
+
+    const userArea = (user?.area || '').toUpperCase().trim();
+
+    get(ref(db, 'survei_data'))
+        .then((snap) => {
+            const data = snap.val();
+            if (!data) { setDaftarSekolah([]); return; }
+
+            const list = Object.values(data);
+
+            // Filter by area (case-insensitive, coba beberapa field name)
+            const filtered = list.filter(s => {
+                if (!userArea) return true; // jika user tidak punya area, tampilkan semua
+                const sArea = String(s.area || s.region || s.kota || '').toUpperCase().trim();
+                return sArea === userArea;
+            });
+
+            // Ambil unique nama sekolah
+            const uniqueSekolah = [...new Set(
+                filtered.map(s => String(s.namaSekolah || '').trim()).filter(n => n)
+            )].sort();
+
+            setDaftarSekolah(uniqueSekolah);
+        })
+        .catch((err) => {
+            console.error('Gagal fetch sekolah:', err);
+            setDaftarSekolah([]);
+        })
+        .finally(() => setLoadingSekolah(false));
+}, [view, user?.area]);
+
+/* ---------- FETCH KANTIN DARI survei_data (FILTER BY AREA + SEKOLAH) ---------- */
+useEffect(() => {
+    if (!formData.namaSekolah || view !== 'form') { setDaftarKantin([]); return; }
+    setLoadingKantin(true);
+
+    const userArea = (user?.area || '').toUpperCase().trim();
+    const selectedSekolah = formData.namaSekolah.trim();
+
+    get(ref(db, 'survei_data'))
+        .then((snap) => {
+            const data = snap.val();
+            if (!data) { setDaftarKantin([]); return; }
+
+            const list = Object.values(data);
+
+            // Filter: area user + nama sekolah yang dipilih
+            const filtered = list.filter(s => {
+                const sArea = String(s.area || s.region || s.kota || '').toUpperCase().trim();
+                const sSekolah = String(s.namaSekolah || '').trim();
+                const areaMatch = !userArea || sArea === userArea;
+                const sekolahMatch = sSekolah === selectedSekolah;
+                return areaMatch && sekolahMatch;
+            });
+
+            // Ambil unique nama kantin (coba beberapa field name)
+            const uniqueKantin = [...new Set(
+                filtered.map(s => String(s.namaKantin || s.kantinName || s.kantin || '').trim()).filter(n => n)
+            )].sort();
+
+            setDaftarKantin(uniqueKantin);
+        })
+        .catch((err) => {
+            console.error('Gagal fetch kantin:', err);
+            setDaftarKantin([]);
+        })
+        .finally(() => setLoadingKantin(false));
+}, [formData.namaSekolah, view, user?.area]);
 
     /* ---------- HANDLERS ---------- */
     const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -208,6 +304,7 @@ export default function InputPOSM() {
         } catch (err) { setMessage({ type: 'error', text: 'Upload gagal: ' + err.message }); }
         finally { setUploading(p => { const s = { ...p }; delete s[key]; return s; }); }
     };
+
     const delImage = (key) => setFormData(p => ({ ...p, [key]: '' }));
 
     const onEdit = (posm) => {
@@ -215,6 +312,7 @@ export default function InputPOSM() {
         setFormData({ ...getInitialFormData(user), ...posm, tanggal: toDMY(posm.tanggal) });
         setView('form'); setMessage({ type: '', text: '' });
     };
+
     const onNew = () => { setEditingId(null); setFormData(getInitialFormData(user)); setView('form'); setMessage({ type: '', text: '' }); };
 
     const onSubmit = async (e) => {
@@ -232,29 +330,36 @@ export default function InputPOSM() {
         finally { setLoadingSubmit(false); }
     };
 
-    /* ---------- UPLOAD WIDGET (Kamera + Galeri) ---------- */
+    /* ---------- UPLOAD WIDGET ---------- */
     const Upload = ({ field, label }) => (
         <Box sx={{ mb: 1.5 }}>
             <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 0.75, textAlign: 'center' }}>{label}</Typography>
             <Box sx={{ display: 'flex', gap: 1, mb: 1 }}>
                 <label style={{ flex: 1, border: '2px dashed #D1D5DB', background: '#F9FAFB', color: BLUE, borderRadius: 12, padding: '10px 8px', fontSize: 11, fontWeight: 600, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-                    Kamera<input type="file" hidden accept="image/*" capture="environment" onChange={(e) => handleFile(e, field)} />
+                    📷 Kamera
+                    <input type="file" hidden accept="image/*" capture="environment" onChange={(e) => handleFile(e, field)} />
                 </label>
                 <label style={{ flex: 1, border: '2px dashed #D1D5DB', background: '#F9FAFB', color: BLUE, borderRadius: 12, padding: '10px 8px', fontSize: 11, fontWeight: 600, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-                    Galeri<input type="file" hidden accept="image/*" onChange={(e) => handleFile(e, field)} />
+                    🖼️ Galeri
+                    <input type="file" hidden accept="image/*" onChange={(e) => handleFile(e, field)} />
                 </label>
             </Box>
             {uploading[field] !== undefined && (
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, mb: 1 }}>
-                    <CircularProgress size={14} sx={{ color: BLUE }} /><Typography sx={{ fontSize: 10, color: BLUE }}>Upload {uploading[field]}%</Typography>
+                    <CircularProgress size={14} sx={{ color: BLUE }} />
+                    <Typography sx={{ fontSize: 10, color: BLUE }}>Upload {uploading[field]}%</Typography>
                 </Box>
             )}
             {formData[field] && (
                 <Box sx={{ position: 'relative', borderRadius: 2, overflow: 'hidden', boxShadow: '0 2px 8px rgba(0,0,0,0.08)', maxWidth: 200, mx: 'auto', border: '1px solid #E8ECF1', cursor: 'pointer' }} onClick={() => setPreviewImage(formData[field])}>
                     <img src={formData[field]} alt={label} style={{ width: '100%', maxHeight: 120, objectFit: 'cover', display: 'block' }} />
                     <Box sx={{ position: 'absolute', top: 4, right: 4, display: 'flex', gap: 0.5 }}>
-                        <Box sx={{ background: 'rgba(0,84,166,0.9)', color: '#fff', borderRadius: 1, padding: '4px 6px', fontSize: 10, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.3 }}><ZoomInIcon sx={{ fontSize: 12 }} /> Lihat</Box>
-                        <button type="button" onClick={(e) => { e.stopPropagation(); delImage(field); }} style={{ background: 'rgba(239,68,68,0.9)', color: '#fff', border: 'none', borderRadius: 1, padding: '4px 6px', fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>Hapus</button>
+                        <Box sx={{ background: 'rgba(0,84,166,0.9)', color: '#fff', borderRadius: 1, padding: '4px 6px', fontSize: 10, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.3 }}>
+                            <ZoomInIcon sx={{ fontSize: 12 }} /> Lihat
+                        </Box>
+                        <button type="button" onClick={(e) => { e.stopPropagation(); delImage(field); }} style={{ background: 'rgba(239,68,68,0.9)', color: '#fff', border: 'none', borderRadius: 1, padding: '4px 6px', fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>
+                            Hapus
+                        </button>
                     </Box>
                 </Box>
             )}
@@ -264,14 +369,12 @@ export default function InputPOSM() {
     /* ================= TAMPILAN LIST ================= */
     if (view === 'list') {
         const lengkapCount = posmList.filter(p => getProgress(p).terpasang === getProgress(p).total).length;
-
         return (
             <Box>
                 <Box sx={{ mb: 2 }}>
                     <Typography sx={{ fontSize: 20, fontWeight: 800, color: '#1A1A1A', mb: 0.25 }}>POSM Saya</Typography>
                     <Typography sx={{ fontSize: 12, color: '#8B95A5' }}>Monitoring material promosi - Area {toStr(user?.area) || '-'}</Typography>
                 </Box>
-
                 {message.text && <Alert severity={message.type} sx={{ mb: 2, borderRadius: 2, fontSize: 12 }}>{message.text}</Alert>}
 
                 {/* Summary strip */}
@@ -342,7 +445,6 @@ export default function InputPOSM() {
                     filteredList.map((posm) => {
                         const prog = getProgress(posm);
                         const barColor = prog.terpasang === prog.total ? GREEN : prog.terpasang === 0 ? RED : ORANGE;
-
                         return (
                             <Card
                                 key={posm.id}
@@ -368,11 +470,9 @@ export default function InputPOSM() {
                                             <EditIcon sx={{ fontSize: 16 }} />
                                         </IconButton>
                                     </Box>
-
                                     <Typography sx={{ fontSize: 10, color: '#8B95A5', mb: 1.25 }}>
                                         {toDMY(posm.tanggal)} - {toStr(posm.namaPersonil) || toStr(posm.userid) || '-'}
                                     </Typography>
-
                                     {/* Progress bar */}
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.25 }}>
                                         <Box sx={{ flex: 1 }}>
@@ -385,7 +485,6 @@ export default function InputPOSM() {
                                             {prog.terpasang}/{prog.total}
                                         </Typography>
                                     </Box>
-
                                     {/* Grid 5 icon status */}
                                     <Box sx={{ display: 'flex', gap: 0.75 }}>
                                         {POSM_ITEMS.map((item) => {
@@ -431,12 +530,10 @@ export default function InputPOSM() {
 
     /* ================= TAMPILAN FORM ================= */
     const prog = getProgress(formData);
-
     const PosmSection = ({ title, dotColor, statusField, jumlahField, alasanField, fotoField }) => (
         <Card sx={cardStyle}>
             <CardContent sx={{ p: 2.5 }}>
                 <SectionTitle dotColor={dotColor}>{title}</SectionTitle>
-
                 <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 1, textAlign: 'center' }}>Status Pemasangan</Typography>
                 <FormControl component="fieldset" sx={{ mb: 1.5, width: '100%', display: 'flex', alignItems: 'center' }}>
                     <RadioGroup row value={formData[statusField]} onChange={(e) => setFormData({ ...formData, [statusField]: e.target.value })} sx={{ justifyContent: 'center' }}>
@@ -444,14 +541,12 @@ export default function InputPOSM() {
                         <FormControlLabel value="Tidak Terpasang" control={<Radio size="small" sx={{ color: '#D1D5DB', '&.Mui-checked': { color: RED } }} />} label={<Typography sx={{ fontSize: 12 }}>Tidak Terpasang</Typography>} />
                     </RadioGroup>
                 </FormControl>
-
                 {formData[statusField] === 'Terpasang' && jumlahField && (
                     <TextField label={`Jumlah ${title} Diperlukan`} name={jumlahField} value={formData[jumlahField]} onChange={handleNumber} size="small" fullWidth type="tel" sx={tfStyle} />
                 )}
                 {formData[statusField] === 'Tidak Terpasang' && (
                     <TextField label="Alasan Tidak Terpasang" name={alasanField} value={formData[alasanField]} onChange={handleChange} size="small" fullWidth multiline rows={2} placeholder="Contoh: Kantin tidak memiliki chiller..." sx={tfStyle} />
                 )}
-
                 <Upload field={fotoField} label={`Foto After ${title}`} />
             </CardContent>
         </Card>
@@ -473,9 +568,7 @@ export default function InputPOSM() {
                     </Typography>
                 </Box>
             </Box>
-
             {message.text && <Alert severity={message.type} sx={{ mb: 2, borderRadius: 2, fontSize: 12 }}>{message.text}</Alert>}
-
             <form onSubmit={onSubmit}>
                 {/* 1. Info Personil */}
                 <Card sx={cardStyle}><CardContent sx={{ p: 2.5 }}>
@@ -491,15 +584,30 @@ export default function InputPOSM() {
                     </Grid>
                 </CardContent></Card>
 
-                {/* 2. Sekolah & Kantin */}
+                {/* 2. Sekolah & Kantin (DARI survei_data, FILTER BY AREA) */}
                 <Card sx={cardStyle}><CardContent sx={{ p: 2.5 }}>
                     <SectionTitle dotColor={GREEN}>2. Pilih Sekolah & Kantin *</SectionTitle>
                     {isEditMode ? (<>
                         <TextField label="Nama Sekolah" value={formData.namaSekolah} disabled size="small" fullWidth sx={tfDisabled} />
                         <TextField label="Nama Kantin" value={formData.kantinName} disabled size="small" fullWidth sx={tfDisabled} />
                     </>) : (<>
-                        <AutocompleteField label="Nama Sekolah" value={formData.namaSekolah} options={daftarSekolah} loading={loadingSekolah} onChange={(v) => setFormData(p => ({ ...p, namaSekolah: v || '', kantinName: '' }))} />
-                        <AutocompleteField label="Nama Kantin" value={formData.kantinName} options={daftarKantin} loading={loadingKantin} disabled={!formData.namaSekolah} placeholder={formData.namaSekolah ? 'Cari kantin...' : 'Pilih sekolah dulu'} onChange={(v) => setFormData(p => ({ ...p, kantinName: v || '' }))} />
+                        <AutocompleteField
+                            label="Nama Sekolah"
+                            value={formData.namaSekolah}
+                            options={daftarSekolah}
+                            loading={loadingSekolah}
+                            onChange={(v) => setFormData(p => ({ ...p, namaSekolah: v || '', kantinName: '' }))}
+                            placeholder={daftarSekolah.length === 0 && !loadingSekolah ? 'Tidak ada sekolah di area Anda' : 'Cari sekolah...'}
+                        />
+                        <AutocompleteField
+                            label="Nama Kantin"
+                            value={formData.kantinName}
+                            options={daftarKantin}
+                            loading={loadingKantin}
+                            disabled={!formData.namaSekolah}
+                            placeholder={formData.namaSekolah ? (daftarKantin.length === 0 && !loadingKantin ? 'Tidak ada kantin di area ini' : 'Cari kantin...') : 'Pilih sekolah dulu'}
+                            onChange={(v) => setFormData(p => ({ ...p, kantinName: v || '' }))}
+                        />
                     </>)}
                 </CardContent></Card>
 
@@ -509,7 +617,7 @@ export default function InputPOSM() {
                     <Upload field="fotoAbsen" label="Foto Absen Survey" />
                 </CardContent></Card>
 
-                {/* 4-8. Item POSM (termasuk TRAY) */}
+                {/* 4-8. Item POSM */}
                 <PosmSection title="4. Stiker Chiller" dotColor="#3b82f6" statusField="stikerChiller" alasanField="alasanStikerChiller" fotoField="fotoStikerChiller" />
                 <PosmSection title="5. Banner Kantin" dotColor="#8b5cf6" statusField="bannerKantin" alasanField="alasanBannerKantin" fotoField="fotoBannerKantin" />
                 <PosmSection title="6. Taplak Meja" dotColor="#f59e0b" statusField="taplakMeja" jumlahField="jumlahTaplak" alasanField="alasanTaplakMeja" fotoField="fotoTaplakMeja" />
@@ -548,31 +656,5 @@ export default function InputPOSM() {
                 </DialogContent>
             </Dialog>
         </Box>
-    );
-}
-
-/* ---------- AUTOCOMPLETE FIELD (FIX ERROR #3: pakai slotProps modern) ---------- */
-function AutocompleteField({ label, value, options, onChange, loading, disabled, placeholder }) {
-    const current = value || '';
-    const mergedOptions = current && !options.includes(current) ? [current, ...options] : options;
-    return (
-        <Autocomplete options={mergedOptions} loading={loading} disabled={disabled} value={current} onChange={(e, v) => onChange(v)} autoSelect={false} sx={{ mb: 1.5 }}
-            renderInput={(params) => (
-                <TextField {...params} label={label} placeholder={placeholder} required size="small"
-                    sx={{
-                        '& .MuiOutlinedInput-root': { fontSize: 13, borderRadius: 2 }, '& .MuiInputLabel-root': { fontSize: 11 },
-                        ...(disabled ? {
-                            '& .MuiInputBase-input.Mui-disabled': { color: '#000 !important', WebkitTextFillColor: '#000 !important', opacity: 1, fontWeight: 600 },
-                            '& .MuiInputLabel-root.Mui-disabled': { color: BLUE, WebkitTextFillColor: BLUE, opacity: 1, fontWeight: 600 },
-                            '& .MuiOutlinedInput-notchedOutline': { borderColor: '#bbdefb', bgcolor: BLUE_SOFT },
-                        } : {}),
-                    }}
-                    slotProps={{
-                        input: {
-                            ...params.inputProps,
-                            endAdornment: (<>{loading ? <CircularProgress size={14} /> : null}{params.inputProps?.endAdornment}</>),
-                        },
-                    }} />
-            )} />
     );
 }
