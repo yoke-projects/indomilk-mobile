@@ -802,7 +802,7 @@ export default function InputKirim() {
                                 })}
 
                                 {/* Nominal Invoice */}
-                                <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#1A1A1A', mb: 1, mt: 2 }}>💰 Keuangan <span style={{ color: RED }}>*</span></Typography>
+                                <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#1A1A1A', mb: 1, mt: 2 }}>💰 Nominal Rp <span style={{ color: RED }}>*</span></Typography>
                                 <TextField label="Nominal Invoice (Rp) *" name="nominalInvoice" value={formData.nominalInvoice || ''}
                                     onChange={handleNumber} size="small" fullWidth type="tel" placeholder="0" required
                                     sx={{ mb: 2, '& .MuiOutlinedInput-root': { fontSize: 12, borderRadius: 2 } }} />
