@@ -1,4 +1,5 @@
-﻿export const PO_KIRIM_COLUMNS = [
+// src/utils/poKirimColumns.js
+export const PO_KIRIM_COLUMNS = [
   { key: 'timestamp', label: 'Timestamp', excel: 'TIMESTAMP', type: 'datetime', width: 160 },
   { key: 'tanggal', label: 'Tanggal', excel: 'TANGGAL', type: 'date', width: 110 },
   { key: 'bulan', label: 'Bulan', excel: 'BULAN', type: 'text', width: 100 },
@@ -33,104 +34,136 @@
   { key: 'totalBotolCair', label: 'Total Botol', excel: 'TOTAL Indomilk Kids Botol Cair', type: 'number', width: 90 },
   { key: 'totalYogurt', label: 'Total Yogurt', excel: 'TOTAL Indomilk Kids Yogurt', type: 'number', width: 90 },
   { key: 'totalQty', label: 'Total Qty', excel: 'TOTAL QTY', type: 'number', width: 90 },
+  { key: 'personilKirimPO', label: 'Personil Kirim PO', excel: 'PERSONIL KIRIM PO', type: 'text', width: 150 },
+  { key: 'personilKirimKompensasi', label: 'Personil Kirim Kompensasi', excel: 'PERSONIL KIRIM KOMPENSASI', type: 'text', width: 180 },
   { key: 'kompensasiDiberikan', label: 'Kompensasi', excel: 'KOMPENSASI DIBERIKAN', type: 'status', width: 110 },
   { key: 'jenisKompensasi', label: 'Jenis Kompensasi', excel: 'JENIS KOMPENSASI', type: 'text', width: 140 },
   { key: 'jumlahKompensasi', label: 'Jumlah', excel: 'JUMLAH KOMPENSASI', type: 'number', width: 80 },
   { key: 'fotoKompensasi', label: 'Foto Kompensasi', excel: 'FOTO KOMPENSASI', type: 'url', width: 80 },
-  { key: 'catatanKompensasi', label: 'Catatan', excel: 'CATATAN KOMPENSASI', type: 'text', width: 180 },
+  { key: 'catatanKompensasi', label: 'Catatan', excel: 'CATATAN KOMPENSASI', type: 'text', width: 180 }
 ];
 
-export const JENIS_KOMPENSASI = ['Stiker Chiller', 'Banner Kantin', 'Taplak Meja', 'Floor Mat', 'Rak Display', 'Uang Tunai', 'Produk Gratis', 'Lainnya'];
+export const JENIS_KOMPENSASI = [
+  'Stiker Chiller', 'Banner Kantin', 'Taplak Meja', 'Floor Mat',
+  'Rak Display', 'Uang Tunai', 'Produk Gratis', 'Lainnya'
+];
 
-export const calculateAllTotalsKirim = (row) => {
-  const uhtKeys = ['uhtCokelat', 'uhtCokelatLess', 'uhtStroberi', 'uhtVanila', 'uhtFullCream'];
-  const botolKeys = ['botolStroberi', 'botolCokelat', 'botolMelon'];
-  const yogurtKeys = ['yogurtOriginal', 'yogurtBlueberry', 'yogurtStrawberry'];
-  const totalUHT = uhtKeys.reduce((sum, k) => sum + (Number(row[k]) || 0), 0);
-  const totalBotol = botolKeys.reduce((sum, k) => sum + (Number(row[k]) || 0), 0);
-  const totalYogurt = yogurtKeys.reduce((sum, k) => sum + (Number(row[k]) || 0), 0);
-  return { totalUHT, totalBotolCair: totalBotol, totalYogurt, totalQty: totalUHT + totalBotol + totalYogurt };
+export const calculateAllTotalsKirim = function (row) {
+  var uhtKeys = ['uhtCokelat', 'uhtCokelatLess', 'uhtStroberi', 'uhtVanila', 'uhtFullCream'];
+  var botolKeys = ['botolStroberi', 'botolCokelat', 'botolMelon'];
+  var yogurtKeys = ['yogurtOriginal', 'yogurtBlueberry', 'yogurtStrawberry'];
+  var totalUHT = uhtKeys.reduce(function (s, k) { return s + (Number(row[k]) || 0); }, 0);
+  var totalBotol = botolKeys.reduce(function (s, k) { return s + (Number(row[k]) || 0); }, 0);
+  var totalYogurt = yogurtKeys.reduce(function (s, k) { return s + (Number(row[k]) || 0); }, 0);
+  return { totalUHT: totalUHT, totalBotolCair: totalBotol, totalYogurt: totalYogurt, totalQty: totalUHT + totalBotol + totalYogurt };
 };
 
-export const normalizeHeader = (header) => String(header || '').toLowerCase().trim().replace(/\s+/g, ' ');
+export const normalizeHeader = function (header) {
+  return String(header || '').toLowerCase().trim().replace(/\s+/g, ' ');
+};
 
-export const buildPOKirimMapping = () => {
-  const map = {};
-  PO_KIRIM_COLUMNS.forEach(col => { map[normalizeHeader(col.excel)] = col.key; });
+export const buildPOKirimMapping = function () {
+  var map = {};
+  PO_KIRIM_COLUMNS.forEach(function (col) { map[normalizeHeader(col.excel)] = col.key; });
   return map;
 };
 
-export const parseTanggal = (str) => {
+export const parseTanggal = function (str) {
   if (!str) return null;
   if (str instanceof Date) return isNaN(str) ? null : str;
   if (typeof str === 'number' || (typeof str === 'string' && /^\d{5}(\.\d+)?$/.test(str.trim()))) {
-    const serial = Number(str);
+    var serial = Number(str);
     if (!isNaN(serial) && serial >= 30000 && serial < 60000) {
-      const ms = Math.round((serial - 25569) * 86400 * 1000);
-      const d = new Date(ms);
-      return isNaN(d) ? null : d;
+      var ms = Math.round((serial - 25569) * 86400 * 1000);
+      var ds = new Date(ms);
+      return isNaN(ds) ? null : ds;
     }
   }
-  const s = String(str).trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
-  if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) { const [d, m, y] = s.split('/').map(Number); return new Date(y, m - 1, d); }
-  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) { const d = new Date(s); return isNaN(d) ? null : d; }
-  const d = new Date(s);
-  return isNaN(d) ? null : d;
+  var s = String(str).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    var a = s.split('-');
+    return new Date(Number(a[0]), Number(a[1]) - 1, Number(a[2]));
+  }
+  if (/^\d{4}\/\d{2}\/\d{2}$/.test(s)) {
+    var b = s.split('/');
+    return new Date(Number(b[0]), Number(b[1]) - 1, Number(b[2]));
+  }
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) {
+    var c = s.split('/');
+    return new Date(Number(c[2]), Number(c[1]) - 1, Number(c[0]));
+  }
+  if (/^\d{2}-\d{2}-\d{4}$/.test(s)) {
+    var e = s.split('-');
+    return new Date(Number(e[2]), Number(e[1]) - 1, Number(e[0]));
+  }
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    var dt2 = new Date(s);
+    return isNaN(dt2) ? null : dt2;
+  }
+  var dt = new Date(s);
+  return isNaN(dt) ? null : dt;
 };
 
-export const formatTanggal = (date) => {
+export const formatTanggal = function (date) {
   if (!date) return '-';
   if (date instanceof Date && !isNaN(date)) {
-    const d = date.getDate().toString().padStart(2, '0');
-    const m = (date.getMonth() + 1).toString().padStart(2, '0');
-    const y = date.getFullYear();
-    return ${d}//;
+    var d = String(date.getDate()); if (d.length < 2) d = '0' + d;
+    var m = String(date.getMonth() + 1); if (m.length < 2) m = '0' + m;
+    var y = String(date.getFullYear());
+    return d + '/' + m + '/' + y;
   }
   if (typeof date === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(date)) return date;
-  const parsed = parseTanggal(date);
+  var parsed = parseTanggal(date);
   if (parsed) return formatTanggal(parsed);
   return '-';
 };
 
-export const getNamaBulan = (date) => {
-  const bulan = ['JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI', 'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'];
+export const getNamaBulan = function (date) {
+  var bulan = ['JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI', 'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'];
   if (date instanceof Date && !isNaN(date)) return bulan[date.getMonth()];
   return '-';
 };
 
-export const formatCurrency = (val) => 'Rp ' + (Number(val) || 0).toLocaleString('id-ID');
+export const formatCurrency = function (val) {
+  return 'Rp ' + (Number(val) || 0).toLocaleString('id-ID');
+};
 
-export const hitungServiceLevel = (qtyOrder, qtyTerkirim) => {
+export const hitungServiceLevel = function (qtyOrder, qtyTerkirim) {
   if (!qtyOrder || qtyOrder === 0) return 0;
   return Math.round((qtyTerkirim / qtyOrder) * 100);
 };
 
-export const getStatusTerkirim = (sl) => {
+export const getStatusTerkirim = function (sl) {
   if (sl >= 95) return { label: 'Excellent', color: '#10b981', bg: '#f0fdf4' };
   if (sl >= 80) return { label: 'Good', color: '#3b82f6', bg: '#eff6ff' };
   if (sl >= 60) return { label: 'Warning', color: '#f59e0b', bg: '#fef3c7' };
   return { label: 'Critical', color: '#ef4444', bg: '#fef2f2' };
 };
 
-export const tambahHari = (tanggalStr, hari) => {
-  const tgl = parseTanggal(tanggalStr);
+export const tambahHari = function (tanggalStr, hari) {
+  var tgl = parseTanggal(tanggalStr);
   if (!tgl) return null;
-  const result = new Date(tgl);
+  var result = new Date(tgl);
   result.setDate(result.getDate() + hari);
   return result;
 };
 
-export const hitungSisaHari = (tanggalEndStr) => {
-  const end = parseTanggal(tanggalEndStr);
+export const hitungSisaHari = function (tanggalEndStr) {
+  var end = parseTanggal(tanggalEndStr);
   if (!end) return null;
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const diffTime = end - today;
+  var today = new Date(); today.setHours(0, 0, 0, 0);
+  var diffTime = end - today;
   return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 };
 
-export const makeMatchKey = (sekolah, kantin) => {
-  const s = String(sekolah || '').toLowerCase().trim();
-  const k = String(kantin || '').toLowerCase().trim();
-  return ${s}|;
+export const makeMatchKey = function (sekolah, kantin) {
+  return String(sekolah || '').toLowerCase().trim() + '|' + String(kantin || '').toLowerCase().trim();
+};
+
+export const isSudahDatang = function (str) {
+  var tgl = parseTanggal(str);
+  if (!tgl) return false;
+  var t = new Date(tgl); t.setHours(0, 0, 0, 0);
+  var today = new Date(); today.setHours(0, 0, 0, 0);
+  return t <= today;
 };
