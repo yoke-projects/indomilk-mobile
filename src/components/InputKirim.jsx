@@ -1,4 +1,4 @@
-﻿// src/components/InputKirim.jsx
+// src/components/InputKirim.jsx
 import React, { useState, useEffect, useMemo } from 'react';
 import {
     TextField, CircularProgress, Alert, Box, Typography,
