@@ -465,13 +465,13 @@ export default function InputKirim() {
             {/* 3 TABS */}
             <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
                 <Button onClick={() => setActiveTab('belum')} sx={{ flex: 1, textTransform: 'none', fontSize: 12, fontWeight: 600, py: 1, borderRadius: 999, bgcolor: activeTab === 'belum' ? RED : 'white', color: activeTab === 'belum' ? 'white' : RED, border: '1px solid', borderColor: activeTab === 'belum' ? RED : '#E8ECF1' }}>
-                    Belum Dikirim ({stats.belum})
+                    Belum ({stats.belum})
                 </Button>
                 <Button onClick={() => setActiveTab('partial')} sx={{ flex: 1, textTransform: 'none', fontSize: 12, fontWeight: 600, py: 1, borderRadius: 999, bgcolor: activeTab === 'partial' ? ORANGE : 'white', color: activeTab === 'partial' ? 'white' : ORANGE, border: '1px solid', borderColor: activeTab === 'partial' ? ORANGE : '#E8ECF1' }}>
-                    Dikirim Sebagian ({stats.partial})
+                    Sebagian ({stats.partial})
                 </Button>
                 <Button onClick={() => setActiveTab('full')} sx={{ flex: 1, textTransform: 'none', fontSize: 12, fontWeight: 600, py: 1, borderRadius: 999, bgcolor: activeTab === 'full' ? GREEN : 'white', color: activeTab === 'full' ? 'white' : GREEN, border: '1px solid', borderColor: activeTab === 'full' ? GREEN : '#E8ECF1' }}>
-                    Dikirim Sepenuhnya ({stats.full})
+                    Dikirim ({stats.full})
                 </Button>
             </Box>
 
