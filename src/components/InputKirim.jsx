@@ -4,7 +4,8 @@ import {
     Box, Typography, Button, TextField, Card, CardContent,
     Chip, CircularProgress, Alert, Grid, Dialog, DialogTitle,
     DialogContent, DialogActions, LinearProgress, IconButton,
-    Table, TableBody, TableCell, TableContainer, TableHead, TableRow
+    Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
+    Select, MenuItem, InputLabel, FormControl
 } from '@mui/material';
 import {
     LocalShipping as TruckIcon,
@@ -85,7 +86,6 @@ const formatAngka = (val) => {
 const normPO = (v) => String(v || '').trim().toLowerCase();
 
 /* ================= CEK SUDAH DATANG ================= */
-// Kosong / tidak valid = BELUM datang (masuk tab "Belum Dikirim")
 const isSudahDatang = (str) => {
     if (!str || String(str).trim() === '') return false;
     const tgl = parseTanggal(str);
@@ -96,7 +96,6 @@ const isSudahDatang = (str) => {
 };
 
 /* ================= MATCH KIRIM KE PO ================= */
-// Prioritas: poDataId (kalau ada), fallback ke nomorPO
 const matchKirim = (po, k) => {
     if (k.poDataId && po.id && k.poDataId === po.id) return true;
     const a = normPO(k.nomorPO), b = normPO(po.nomorPO);
@@ -106,7 +105,6 @@ const matchKirim = (po, k) => {
 /* ================= HITUNG TOTAL TERKIRIM PER PO (akumulasi) ================= */
 const getTotalTerkirimByPO = (po, poKirimList) => {
     const allRecords = poKirimList.filter(k => matchKirim(po, k));
-    // Hanya hitung record yang tanggalPODatang <= today
     const datangRecords = allRecords.filter(r => isSudahDatang(r.tanggalPODatang));
     const totals = { totalQty: 0 };
     PRODUCT_KEYS.forEach(p => { totals[p.key] = 0; });
@@ -141,6 +139,8 @@ export default function InputKirim() {
     const { user } = useAuth();
     const [poData, setPoData] = useState([]);
     const [poKirimData, setPoKirimData] = useState([]);
+    const [daftarUser, setDaftarUser] = useState([]); // ✅ BARU: daftar user untuk dropdown
+    const [loadingUser, setLoadingUser] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [activeTab, setActiveTab] = useState('belum');
@@ -154,7 +154,7 @@ export default function InputKirim() {
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState({ type: '', text: '' });
 
-    /* ================= FETCH DATA DARI 2 NODE ================= */
+    /* ================= FETCH DATA DARI 2 NODE + USERS ================= */
     useEffect(() => {
         setLoading(true);
         const userArea = user?.area;
@@ -174,8 +174,51 @@ export default function InputKirim() {
             setLoading(false);
         }, (err) => { console.error(err); setError('Gagal memuat data kirim.'); setLoading(false); });
 
-        return () => { unsubPO(); unsubKirim(); };
-    }, [user?.area]);
+        // ✅ Fetch daftar user dari Firebase node 'users'
+        const unsubUsers = onValue(ref(db, 'users'), (snap) => {
+            const data = snap.val();
+            const list = data ? Object.keys(data).map(uid => ({ uid, ...(data[uid] || {}) })) : [];
+            // Tambah user login jika belum ada
+            const loginUid = user?.uid || user?.userid || '';
+            if (loginUid && !list.some(u => u.uid === loginUid)) {
+                list.unshift({
+                    uid: loginUid,
+                    userid: user?.userid || loginUid,
+                    nama: user?.nama || user?.namaPersonil || '',
+                    role: user?.role || '',
+                    area: user?.area || '',
+                    region: user?.region || '',
+                });
+            }
+            list.sort((a, b) => String(a.nama || a.namaPersonil || '').localeCompare(String(b.nama || b.namaPersonil || '')));
+            setDaftarUser(list);
+            setLoadingUser(false);
+        }, (err) => {
+            console.error('Gagal fetch users:', err);
+            setDaftarUser([]);
+            setLoadingUser(false);
+        });
+
+        return () => { unsubPO(); unsubKirim(); unsubUsers(); };
+    }, [user?.area, user]);
+
+    /* ================= AUTO-FILL SAAT USER ID DIPILIH ================= */
+    const handleUserIdChange = (e) => {
+        const uid = e.target.value;
+        const u = daftarUser.find(x => x.uid === uid);
+        if (u) {
+            setFormData(p => ({
+                ...p,
+                userid: u.userid || u.uid,
+                namaPersonil: u.nama || u.namaPersonil || '',
+                role: u.role || '',
+                area: u.area || '',
+                region: u.region || '',
+            }));
+        } else {
+            setFormData(p => ({ ...p, userid: '', namaPersonil: '', role: '', area: '', region: '' }));
+        }
+    };
 
     /* ================= KATEGORISASI PO (3 TAB) ================= */
     const categorizedPOs = useMemo(() => {
@@ -234,25 +277,26 @@ export default function InputKirim() {
     /* ================= OPEN FORM / HISTORY ================= */
     const openForm = (po) => {
         if (activeTab === 'full') {
-            // Tab Full: hanya tampilkan history (read-only)
             setSelectedPO(po);
             setHistoryOpen(true);
             return;
         }
-
         if (activeTab === 'partial') {
-            // Tab Partial: tampilkan history + tombol input tambahan
             setSelectedPO(po);
             setHistoryOpen(true);
             return;
         }
-
         // Tab Belum: langsung buka form
         const firstRecord = po.kirimRecords.length > 0 ? po.kirimRecords[0] : null;
         const existingTglFaktur = firstRecord?.tglFakturTerbit || '';
 
         setSelectedPO(po);
         setFormData({
+            userid: '', // ✅ Default kosong, wajib pilih
+            namaPersonil: '',
+            role: '',
+            area: '',
+            region: '',
             tanggalPODatang: '',
             tglFakturTerbit: existingTglFaktur,
             nominalInvoice: '',
@@ -272,6 +316,11 @@ export default function InputKirim() {
         const existingTglFaktur = firstRecord?.tglFakturTerbit || '';
 
         setFormData({
+            userid: '',
+            namaPersonil: '',
+            role: '',
+            area: '',
+            region: '',
             tanggalPODatang: '',
             tglFakturTerbit: existingTglFaktur,
             nominalInvoice: '',
@@ -312,6 +361,9 @@ export default function InputKirim() {
     /* ================= VALIDASI MANDATORY ================= */
     const validateForm = () => {
         const errors = [];
+        if (!formData.userid) {
+            errors.push('User ID wajib dipilih');
+        }
         if (!formData.tanggalPODatang) {
             errors.push('Tanggal PO Datang wajib diisi');
         }
@@ -353,12 +405,12 @@ export default function InputKirim() {
 
             const dataToSave = {
                 poDataId: selectedPO.id,
-                userid: user?.uid || user?.userid || '',
-                personilKirimPO: user?.nama || user?.namaPersonil || user?.displayName || '-',
+                userid: formData.userid, // ✅ Pakai userid yang dipilih dari dropdown
+                personilKirimPO: formData.namaPersonil || '-', // ✅ Dari auto-fill
                 namaPersonil: selectedPO.namaPersonil || '',
-                role: selectedPO.role || '',
-                area: selectedPO.area || '',
-                region: selectedPO.region || '',
+                role: formData.role || selectedPO.role || '',
+                area: formData.area || selectedPO.area || '',
+                region: formData.region || selectedPO.region || '',
                 namaSekolah: selectedPO.namaSekolah || '',
                 namaKantin: selectedPO.namaKantin || '',
                 nomorPO: selectedPO.nomorPO || '',
@@ -464,14 +516,14 @@ export default function InputKirim() {
 
             {/* 3 TABS */}
             <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
-                <Button onClick={() => setActiveTab('belum')} sx={{ flex: 1, textTransform: 'none', fontSize: 12, fontWeight: 600, py: 1, borderRadius: 20, bgcolor: activeTab === 'belum' ? RED : 'white', color: activeTab === 'belum' ? 'white' : RED, border: '1px solid', borderColor: activeTab === 'belum' ? RED : '#E8ECF1' }}>
-                    Belum ({stats.belum})
+                <Button onClick={() => setActiveTab('belum')} sx={{ flex: 1, textTransform: 'none', fontSize: 12, fontWeight: 600, py: 1, borderRadius: 999, bgcolor: activeTab === 'belum' ? RED : 'white', color: activeTab === 'belum' ? 'white' : RED, border: '1px solid', borderColor: activeTab === 'belum' ? RED : '#E8ECF1' }}>
+                    Belum Dikirim ({stats.belum})
                 </Button>
-                <Button onClick={() => setActiveTab('partial')} sx={{ flex: 1, textTransform: 'none', fontSize: 12, fontWeight: 600, py: 1, borderRadius: 20, bgcolor: activeTab === 'partial' ? ORANGE : 'white', color: activeTab === 'partial' ? 'white' : ORANGE, border: '1px solid', borderColor: activeTab === 'partial' ? ORANGE : '#E8ECF1' }}>
-                    Sebagian ({stats.partial})
+                <Button onClick={() => setActiveTab('partial')} sx={{ flex: 1, textTransform: 'none', fontSize: 12, fontWeight: 600, py: 1, borderRadius: 999, bgcolor: activeTab === 'partial' ? ORANGE : 'white', color: activeTab === 'partial' ? 'white' : ORANGE, border: '1px solid', borderColor: activeTab === 'partial' ? ORANGE : '#E8ECF1' }}>
+                    Dikirim Sebagian ({stats.partial})
                 </Button>
-                <Button onClick={() => setActiveTab('full')} sx={{ flex: 1, textTransform: 'none', fontSize: 12, fontWeight: 600, py: 1, borderRadius: 20, bgcolor: activeTab === 'full' ? GREEN : 'white', color: activeTab === 'full' ? 'white' : GREEN, border: '1px solid', borderColor: activeTab === 'full' ? GREEN : '#E8ECF1' }}>
-                    Dikirim ({stats.full})
+                <Button onClick={() => setActiveTab('full')} sx={{ flex: 1, textTransform: 'none', fontSize: 12, fontWeight: 600, py: 1, borderRadius: 999, bgcolor: activeTab === 'full' ? GREEN : 'white', color: activeTab === 'full' ? 'white' : GREEN, border: '1px solid', borderColor: activeTab === 'full' ? GREEN : '#E8ECF1' }}>
+                    Dikirim Sepenuhnya ({stats.full})
                 </Button>
             </Box>
 
@@ -485,9 +537,9 @@ export default function InputKirim() {
             {/* Info */}
             <Box sx={{ mb: 2, p: 1.5, bgcolor: '#EFF6FF', borderRadius: 2, border: '1px solid #BFDBFE' }}>
                 <Typography sx={{ fontSize: 10, color: '#1E40AF', lineHeight: 1.5 }}>
-                    {activeTab === 'belum' && '📦 PO yang belum ada record pengiriman (tanggalPODatang kosong/lebih dari hari ini). Klik untuk input pengiriman pertama.'}
-                    {activeTab === 'partial' && '⚠️ PO yang sudah ada pengiriman datang tapi qty belum penuh. Klik untuk lihat history + input tambahan (akumulasi).'}
-                    {activeTab === 'full' && '✅ PO yang qty terkirim = qty order (akumulasi semua kiriman). Klik untuk lihat history.'}
+                    {activeTab === 'belum' && '📦 PO yang belum ada record pengiriman. Klik untuk input pengiriman pertama.'}
+                    {activeTab === 'partial' && '⚠️ PO yang sudah ada pengiriman tapi qty belum penuh. Klik untuk lihat history + input tambahan (akumulasi).'}
+                    {activeTab === 'full' && '✅ PO yang qty terkirim = qty order. Klik untuk lihat history.'}
                 </Typography>
             </Box>
 
@@ -583,7 +635,6 @@ export default function InputKirim() {
                 <DialogContent dividers sx={{ p: 0, maxHeight: 600, overflow: 'auto' }}>
                     {selectedPO && (
                         <Box sx={{ p: 2.5 }}>
-                            {/* Info PO */}
                             <Box sx={{ mb: 2, p: 1.5, bgcolor: '#F9FAFB', borderRadius: 2, border: '1px solid #E8ECF1' }}>
                                 <Typography sx={{ fontSize: 13, fontWeight: 700, color: BLUE, mb: 0.5 }}>{selectedPO.nomorPO || '-'}</Typography>
                                 <Typography sx={{ fontSize: 12, fontWeight: 600, color: '#1A1A1A' }}>{selectedPO.namaSekolah || '-'}</Typography>
@@ -591,7 +642,6 @@ export default function InputKirim() {
                                 <Typography sx={{ fontSize: 11, color: '#8B95A5', mt: 0.5 }}>Personil: {selectedPO.namaPersonil || '-'}</Typography>
                             </Box>
 
-                            {/* Summary */}
                             <Box sx={{ mb: 2, p: 1.5, bgcolor: activeTab === 'full' ? '#F0FDF4' : '#FEF3C7', borderRadius: 2, border: `1px solid ${activeTab === 'full' ? '#BBF7D0' : '#FDE68A'}` }}>
                                 <Typography sx={{ fontSize: 12, fontWeight: 700, color: activeTab === 'full' ? '#065F46' : '#92400E', mb: 1 }}>
                                     {activeTab === 'full' ? '✅ Terkirim Sepenuhnya' : '⚠️ Terkirim Sebagian'}
@@ -618,7 +668,6 @@ export default function InputKirim() {
                                 </Grid>
                             </Box>
 
-                            {/* History Table */}
                             <Typography sx={{ fontSize: 13, fontWeight: 700, color: '#1A1A1A', mb: 1 }}>
                                 📜 History Pengiriman ({selectedPO.kirimRecords.length}x)
                             </Typography>
@@ -653,7 +702,6 @@ export default function InputKirim() {
                                 </TableContainer>
                             )}
 
-                            {/* Breakdown per Produk */}
                             <Typography sx={{ fontSize: 13, fontWeight: 700, color: '#1A1A1A', mb: 1 }}>📦 Detail per Produk</Typography>
                             {['UHT', 'Botol', 'Yogurt'].map(group => {
                                 const groupKeys = PRODUCT_KEYS.filter(p => p.group === group);
@@ -715,7 +763,7 @@ export default function InputKirim() {
                                 <Typography sx={{ fontSize: 12, fontWeight: 700, color: BLUE, mb: 0.5 }}>{selectedPO.nomorPO || '-'}</Typography>
                                 <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#1A1A1A' }}>{selectedPO.namaSekolah || '-'}</Typography>
                                 <Typography sx={{ fontSize: 10, color: '#8B95A5' }}>{selectedPO.namaKantin || '-'} • {formatTanggal(selectedPO.tanggal)}</Typography>
-                                <Typography sx={{ fontSize: 10, color: '#8B95A5', mt: 0.25 }}>Personil: {selectedPO.namaPersonil || '-'}</Typography>
+                                <Typography sx={{ fontSize: 10, color: '#8B95A5', mt: 0.25 }}>Personil PO: {selectedPO.namaPersonil || '-'}</Typography>
                             </Box>
 
                             {/* Ringkasan Qty Sisa */}
@@ -738,6 +786,51 @@ export default function InputKirim() {
                             </Box>
 
                             <form onSubmit={handleFormSubmit}>
+                                {/* ✅ SECTION: USER ID (DROPDOWN WAJIB) + AUTO-FILL */}
+                                <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#1A1A1A', mb: 1 }}>👤 Personil Pengirim *</Typography>
+                                <Grid container spacing={1.5} sx={{ mb: 2 }}>
+                                    <Grid size={12}>
+                                        <FormControl fullWidth size="small" sx={{ mb: 1.5 }}>
+                                            <InputLabel sx={{ fontSize: 11 }}>User ID *</InputLabel>
+                                            <Select
+                                                value={formData.userid || ''}
+                                                onChange={handleUserIdChange}
+                                                label="User ID *"
+                                                disabled={loadingUser}
+                                                sx={{ fontSize: 13, borderRadius: 2 }}
+                                                displayEmpty
+                                            >
+                                                <MenuItem value="" disabled>
+                                                    {loadingUser ? 'Memuat daftar user...' : '-- Pilih User ID --'}
+                                                </MenuItem>
+                                                {daftarUser.map(u => (
+                                                    <MenuItem key={u.uid} value={u.uid} sx={{ fontSize: 12 }}>
+                                                        {u.userid || u.uid} - {u.nama || u.namaPersonil || '-'}
+                                                    </MenuItem>
+                                                ))}
+                                            </Select>
+                                        </FormControl>
+                                    </Grid>
+                                    <Grid size={12}>
+                                        <TextField label="Nama Personil" value={formData.namaPersonil || ''} disabled size="small" fullWidth
+                                            sx={{ '& .MuiOutlinedInput-root': { fontSize: 12, borderRadius: 2, bgcolor: '#F9FAFB' }, '& .MuiInputBase-input.Mui-disabled': { color: '#1A1A1A !important', WebkitTextFillColor: '#1A1A1A !important', opacity: 1, fontWeight: 500 }, '& .MuiInputLabel-root.Mui-disabled': { color: '#8B95A5 !important', opacity: 1, fontSize: 11 } }}
+                                            InputLabelProps={{ shrink: true }}
+                                            placeholder={formData.userid ? '' : 'Pilih User ID dulu'} />
+                                    </Grid>
+                                    <Grid size={6}>
+                                        <TextField label="Role" value={formData.role || ''} disabled size="small" fullWidth
+                                            sx={{ '& .MuiOutlinedInput-root': { fontSize: 12, borderRadius: 2, bgcolor: '#F9FAFB' }, '& .MuiInputBase-input.Mui-disabled': { color: '#1A1A1A !important', WebkitTextFillColor: '#1A1A1A !important', opacity: 1, fontWeight: 500 }, '& .MuiInputLabel-root.Mui-disabled': { color: '#8B95A5 !important', opacity: 1, fontSize: 11 } }}
+                                            InputLabelProps={{ shrink: true }}
+                                            placeholder={formData.userid ? '' : 'Pilih User ID dulu'} />
+                                    </Grid>
+                                    <Grid size={6}>
+                                        <TextField label="Area" value={formData.area || ''} disabled size="small" fullWidth
+                                            sx={{ '& .MuiOutlinedInput-root': { fontSize: 12, borderRadius: 2, bgcolor: '#F9FAFB' }, '& .MuiInputBase-input.Mui-disabled': { color: '#1A1A1A !important', WebkitTextFillColor: '#1A1A1A !important', opacity: 1, fontWeight: 500 }, '& .MuiInputLabel-root.Mui-disabled': { color: '#8B95A5 !important', opacity: 1, fontSize: 11 } }}
+                                            InputLabelProps={{ shrink: true }}
+                                            placeholder={formData.userid ? '' : 'Pilih User ID dulu'} />
+                                    </Grid>
+                                </Grid>
+
                                 {/* Tanggal Pengiriman */}
                                 <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#1A1A1A', mb: 1 }}>📅 Tanggal Pengiriman</Typography>
                                 <Grid container spacing={1.5} sx={{ mb: 2 }}>
@@ -802,12 +895,12 @@ export default function InputKirim() {
                                 })}
 
                                 {/* Nominal Invoice */}
-                                <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#1A1A1A', mb: 1, mt: 2 }}>💰 Nominal Rp <span style={{ color: RED }}>*</span></Typography>
+                                <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#1A1A1A', mb: 1, mt: 2 }}>💰 Keuangan <span style={{ color: RED }}>*</span></Typography>
                                 <TextField label="Nominal Invoice (Rp) *" name="nominalInvoice" value={formData.nominalInvoice || ''}
                                     onChange={handleNumber} size="small" fullWidth type="tel" placeholder="0" required
                                     sx={{ mb: 2, '& .MuiOutlinedInput-root': { fontSize: 12, borderRadius: 2 } }} />
 
-                                {/* Foto-foto (semua mandatory) */}
+                                {/* Foto-foto */}
                                 <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#1A1A1A', mb: 1 }}>📷 Foto Dokumentasi <span style={{ color: RED }}>*</span></Typography>
                                 <Typography sx={{ fontSize: 10, color: '#8B95A5', mb: 1.5 }}>Semua foto wajib diupload</Typography>
                                 <Grid container spacing={1}>
