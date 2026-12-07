@@ -4,7 +4,8 @@ import {
     TextField, CircularProgress, Alert, Box, Typography,
     Card, CardContent, Chip, IconButton, Dialog, DialogContent,
     DialogTitle, Button, Divider, Grid, Radio, RadioGroup, FormControl,
-    FormControlLabel, ToggleButton, ToggleButtonGroup
+    FormControlLabel, ToggleButton, ToggleButtonGroup,
+    Select, MenuItem, InputLabel
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import ZoomInIcon from '@mui/icons-material/ZoomIn';
@@ -21,7 +22,7 @@ import EventBusyIcon from '@mui/icons-material/EventBusy';
 import ViewListIcon from '@mui/icons-material/ViewList';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import { db } from '../firebase';
-import { ref, push, set, query, orderByChild, equalTo, get } from 'firebase/database';
+import { ref, push, set, query, orderByChild, equalTo, get, onValue } from 'firebase/database';
 import { useAuth } from '../context/AuthContext';
 import { uploadToCloudinary } from '../utils/cloudinary';
 
@@ -54,7 +55,7 @@ const parseDMY = (str) => {
 const getNamaBulan = (date) => ['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'][date.getMonth()];
 const getJamSekarang = () => { const n = new Date(); return `${pad(n.getHours())}:${pad(n.getMinutes())}:${pad(n.getSeconds())}`; };
 
-/* ================= REVERSE GEOCODING (OpenStreetMap - GRATIS) ================= */
+/* ================= REVERSE GEOCODING (OpenStreetMap) ================= */
 const getAlamatDariKoordinat = async (lat, lng) => {
     try {
         const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`, { headers: { 'Accept-Language': 'id' } });
@@ -91,8 +92,7 @@ const compressImage = (file, maxWidth = 1200, quality = 0.85) => {
     });
 };
 
-/* ================= WATERMARK (DESAIN SESUAI CONTOH) ================= */
-// Load image dengan crossOrigin untuk hindari tainted canvas
+/* ================= WATERMARK ================= */
 const loadImage = (src) => new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -101,7 +101,6 @@ const loadImage = (src) => new Promise((resolve, reject) => {
     img.src = src;
 });
 
-// Wrap teks per kata agar muat dalam lebar
 const wrapText = (ctx, text, maxWidth, maxLines) => {
     const words = String(text || '').split(' ');
     const lines = [];
@@ -120,7 +119,6 @@ const wrapText = (ctx, text, maxWidth, maxLines) => {
     return lines;
 };
 
-// Gambar foto + strip watermark putih di bawah
 const drawWatermark = (img, info) => {
     const W = img.naturalWidth || img.width;
     const H = img.naturalHeight || img.height;
@@ -130,19 +128,12 @@ const drawWatermark = (img, info) => {
     canvas.width = W;
     canvas.height = H + stripH;
     const ctx = canvas.getContext('2d');
-
-    // 1. Foto asli
     ctx.drawImage(img, 0, 0, W, H);
-
-    // 2. Strip putih solid
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, H, W, stripH);
     ctx.fillStyle = '#e5e7eb';
     ctx.fillRect(0, H, W, Math.max(2, Math.round(2 * scale)));
-
     const padX = Math.round(24 * scale);
-
-    // 3. JAM besar (kiri)
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#111827';
     ctx.font = `800 ${Math.round(46 * scale)}px Arial, sans-serif`;
@@ -151,37 +142,27 @@ const drawWatermark = (img, info) => {
     const jamY = H + Math.round(56 * scale);
     ctx.fillText(jamText, jamX, jamY);
     const jamW = ctx.measureText(jamText).width;
-
-    // 4. Separator garis vertikal kuning
     const sepX = jamX + jamW + Math.round(18 * scale);
     ctx.fillStyle = '#F59E0B';
     ctx.fillRect(sepX, H + Math.round(16 * scale), Math.max(3, Math.round(4 * scale)), Math.round(44 * scale));
-
-    // 5. NAMA PERSONIL (kanan separator, atas)
     const textX = sepX + Math.round(18 * scale);
     ctx.fillStyle = '#111827';
     ctx.font = `800 ${Math.round(26 * scale)}px Arial, sans-serif`;
     ctx.fillText(String(info.namaPersonil || '-').toUpperCase(), textX, H + Math.round(40 * scale));
-
-    // 6. Latitude, Longitude (bawah nama)
     ctx.fillStyle = '#6B7280';
     ctx.font = `500 ${Math.round(15 * scale)}px Arial, sans-serif`;
     const lat = info.latitude || (info.tagLokasi ? String(info.tagLokasi).split(',')[0].trim() : '-');
     const lng = info.longitude || (info.tagLokasi ? String(info.tagLokasi).split(',')[1] || '-' : '-');
     ctx.fillText(`${lat}, ${lng}`, textX, H + Math.round(60 * scale));
-
-    // 7. Alamat lengkap (baris bawah, wrap max 2 baris)
     ctx.fillStyle = '#374151';
     ctx.font = `500 ${Math.round(15 * scale)}px Arial, sans-serif`;
     const maxW = W - padX * 2;
     const lines = wrapText(ctx, info.alamat || '-', maxW, 2);
     let ay = H + Math.round(88 * scale);
     lines.forEach(l => { ctx.fillText(l, padX, ay); ay += Math.round(20 * scale); });
-
     return canvas;
 };
 
-// Canvas -> File
 const canvasToFile = (canvas, name) => new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
         if (blob) resolve(new File([blob], name, { type: 'image/jpeg' }));
@@ -189,7 +170,6 @@ const canvasToFile = (canvas, name) => new Promise((resolve, reject) => {
     }, 'image/jpeg', 0.92);
 });
 
-// Watermark dari File (objectURL)
 const addWatermarkFromFile = async (file, info) => {
     const url = URL.createObjectURL(file);
     try {
@@ -199,14 +179,12 @@ const addWatermarkFromFile = async (file, info) => {
     } finally { URL.revokeObjectURL(url); }
 };
 
-// Watermark dari URL http (untuk record lama)
 const addWatermarkFromUrl = async (url, info) => {
     const img = await loadImage(url);
     const canvas = drawWatermark(img, info);
     return await canvasToFile(canvas, 'absen.jpg');
 };
 
-// Download file
 const downloadFile = (file) => {
     const url = URL.createObjectURL(file);
     const a = document.createElement('a');
@@ -215,7 +193,6 @@ const downloadFile = (file) => {
     URL.revokeObjectURL(url);
 };
 
-// Blob -> dataURL (untuk preview)
 const blobToDataUrl = (blob) => new Promise((res, rej) => {
     const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob);
 });
@@ -233,8 +210,8 @@ const getInitialFormData = (user) => {
     const now = new Date();
     return {
         timestamp: now.toISOString(), tanggal: toDMY(now), bulan: getNamaBulan(now), tahun: String(now.getFullYear()),
-        userid: user?.uid || user?.userid || '', namaPersonil: user?.nama || '', role: user?.role || '',
-        area: user?.area || '', region: user?.region || '', alamat: '',
+        userid: '', namaPersonil: '', role: '',
+        area: '', region: '', alamat: '',
         statusAbsenMasuk: '', jamAbsenMasuk: '', tagLokasiMasuk: '', latitude: '', longitude: '', fotoAbsenMasuk: '',
         statusAbsenPulang: '', jamAbsenPulang: '', tagLokasiPulang: '', latitudePulang: '', longitudePulang: '', fotoAbsenPulang: '',
         remarks: '',
@@ -250,6 +227,8 @@ export default function InputAbsen() {
     const [absenList, setAbsenList] = useState([]);
     const [loadingList, setLoadingList] = useState(true);
     const [formData, setFormData] = useState(getInitialFormData(user));
+    const [daftarUser, setDaftarUser] = useState([]);
+    const [loadingUser, setLoadingUser] = useState(false);
     const [uploading, setUploading] = useState({});
     const [loadingSubmit, setLoadingSubmit] = useState(false);
     const [message, setMessage] = useState({ type: '', text: '' });
@@ -261,24 +240,94 @@ export default function InputAbsen() {
     const [filterOpen, setFilterOpen] = useState(false);
     const [calendarDate, setCalendarDate] = useState(new Date());
     const [selectedDate, setSelectedDate] = useState(null);
-    const rawFilesRef = useRef({}); // simpan File asli per field utk watermark
-
+    const rawFilesRef = useRef({});
     const isEditMode = editingId !== null;
 
-    /* ---------- FETCH RIWAYAT (by area) ---------- */
+    /* ---------- FETCH DAFTAR USER UNTUK DROPDOWN ---------- */
+    useEffect(() => {
+        if (view !== 'form') return;
+        setLoadingUser(true);
+        const unsub = onValue(ref(db, 'users'), (snap) => {
+            const data = snap.val();
+            console.log('📦 Data users dari Firebase:', data); // DEBUG
+            const list = data ? Object.keys(data).map(uid => ({
+                uid,
+                ...(data[uid] || {})
+            })) : [];
+
+            // Tambah user login jika belum ada
+            const loginUid = user?.uid || user?.userid || '';
+            if (loginUid && !list.some(u => u.uid === loginUid)) {
+                list.unshift({
+                    uid: loginUid,
+                    userid: user?.userid || loginUid,
+                    nama: user?.nama || user?.namaPersonil || '',
+                    role: user?.role || '',
+                    area: user?.area || '',
+                    region: user?.region || '',
+                });
+            }
+
+            list.sort((a, b) => String(a.nama || a.namaPersonil || '').localeCompare(String(b.nama || b.namaPersonil || '')));
+            console.log('✅ Daftar user setelah sort:', list); // DEBUG
+            setDaftarUser(list);
+            setLoadingUser(false);
+        }, (err) => {
+            console.error('❌ Gagal fetch users:', err);
+            setDaftarUser([]);
+            setLoadingUser(false);
+        });
+        return () => unsub();
+    }, [view, user]);
+
+    /* ---------- AUTO-FILL SAAT USER ID DIPILIH ---------- */
+    const handleUserIdChange = (e) => {
+        const uid = e.target.value;
+        console.log('🔄 User ID dipilih:', uid); // DEBUG
+        console.log('📋 Daftar user tersedia:', daftarUser); // DEBUG
+
+        const u = daftarUser.find(x => x.uid === uid);
+        console.log('🔍 User yang ditemukan:', u); // DEBUG
+
+        if (u) {
+            // Coba berbagai kemungkinan nama field
+            const namaPersonil = u.nama || u.namaPersonil || u.displayName || u.name || '';
+            const role = u.role || u.jabatan || '';
+            const area = u.area || u.wilayah || '';
+            const region = u.region || u.regional || '';
+            const userid = u.userid || u.uid || '';
+
+            console.log('✅ Auto-fill data:', { namaPersonil, role, area, region, userid }); // DEBUG
+
+            setFormData(p => ({
+                ...p,
+                userid: userid,
+                namaPersonil: namaPersonil,
+                role: role,
+                area: area,
+                region: region,
+            }));
+        } else {
+            console.log('⚠️ User tidak ditemukan, reset field'); // DEBUG
+            setFormData(p => ({ ...p, userid: '', namaPersonil: '', role: '', area: '', region: '' }));
+        }
+    };
+
+    /* ---------- FETCH RIWAYAT ABSEN (HANYA PERSONIL YANG LOGIN) ---------- */
     const fetchUserAbsen = async () => {
         setLoadingList(true);
         try {
-            const userArea = user?.area;
-            if (!userArea) { setAbsenList([]); setLoadingList(false); return; }
-            const snap = await get(query(ref(db, 'absen_data'), orderByChild('area'), equalTo(userArea)));
-            const list = snap.exists() ? Object.keys(snap.val()).map(k => ({ id: k, ...snap.val()[k] })) : [];
+            const loginNama = user?.nama || user?.namaPersonil || '';
+            if (!loginNama) { setAbsenList([]); setLoadingList(false); return; }
+            const snap = await get(ref(db, 'absen_data'));
+            const allList = snap.exists() ? Object.keys(snap.val()).map(k => ({ id: k, ...snap.val()[k] })) : [];
+            const list = allList.filter(a => String(a.namaPersonil || '').trim() === loginNama.trim());
             list.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
             setAbsenList(list);
         } catch (e) { console.error(e); }
         finally { setLoadingList(false); }
     };
-    useEffect(() => { if (view === 'list') fetchUserAbsen(); }, [view, user?.area]);
+    useEffect(() => { if (view === 'list') fetchUserAbsen(); }, [view, user?.nama, user?.namaPersonil]);
 
     /* ---------- FILTERED LIST ---------- */
     const filteredAbsen = useMemo(() => absenList.filter(a => {
@@ -344,11 +393,9 @@ export default function InputAbsen() {
 
     /* ---------- HANDLERS ---------- */
     const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
-
     const handleStatusMasuk = (value) => {
         const newData = {
             ...formData, statusAbsenMasuk: value,
-            // Izin/Sakit = tidak ada absen pulang
             statusAbsenPulang: value !== 'Absen In' ? '' : formData.statusAbsenPulang,
             jamAbsenPulang: value !== 'Absen In' ? '' : formData.jamAbsenPulang,
             tagLokasiPulang: value !== 'Absen In' ? '' : formData.tagLokasiPulang,
@@ -360,15 +407,12 @@ export default function InputAbsen() {
         } else { newData.jamAbsenMasuk = ''; newData.tagLokasiMasuk = ''; }
         setFormData(newData);
     };
-
     const handleStatusPulang = (value) => {
         const newData = { ...formData, statusAbsenPulang: value };
         if (value === 'Absen Out') { newData.jamAbsenPulang = getJamSekarang(); setTimeout(() => getLokasi('pulang'), 100); }
         else { newData.jamAbsenPulang = ''; newData.tagLokasiPulang = ''; }
         setFormData(newData);
     };
-
-    // Simpan file asli utk watermark nanti, preview pakai dataURL
     const handleFile = async (e, key) => {
         const f = e.target.files[0]; if (!f) return;
         if (!f.type.startsWith('image/')) return setMessage({ type: 'error', text: 'File harus gambar.' });
@@ -383,9 +427,7 @@ export default function InputAbsen() {
         } catch (err) { setMessage({ type: 'error', text: 'Gagal: ' + err.message }); }
         finally { setUploading(p => { const s = { ...p }; delete s[key]; return s; }); }
     };
-
     const delImage = (key) => { delete rawFilesRef.current[key]; setFormData(p => ({ ...p, [key]: '' })); };
-
     const onEdit = (absen) => { setEditingId(absen.id); setFormData({ ...getInitialFormData(user), ...absen }); setView('form'); setMessage({ type: '', text: '' }); };
     const onNew = () => { setEditingId(null); setFormData(getInitialFormData(user)); setView('form'); setMessage({ type: '', text: '' }); };
 
@@ -399,8 +441,8 @@ export default function InputAbsen() {
             wmFile = await addWatermarkFromUrl(formData[field], info);
         }
         if (!wmFile) return null;
-        const url = await uploadToCloudinary(wmFile); // upload versi BERWATERMARK
-        downloadFile(wmFile);                          // download versi BERWATERMARK
+        const url = await uploadToCloudinary(wmFile);
+        downloadFile(wmFile);
         return url;
     };
 
@@ -408,6 +450,10 @@ export default function InputAbsen() {
         e.preventDefault();
         setLoadingSubmit(true);
         setMessage({ type: '', text: '' });
+        if (!formData.userid) {
+            setMessage({ type: 'error', text: 'User ID wajib dipilih.' });
+            setLoadingSubmit(false); return;
+        }
         if (!formData.statusAbsenMasuk) {
             setMessage({ type: 'error', text: 'Status Absen Masuk wajib diisi.' });
             setLoadingSubmit(false); return;
@@ -418,12 +464,10 @@ export default function InputAbsen() {
                 latitude: formData.latitude, longitude: formData.longitude,
                 tagLokasi: formData.tagLokasiMasuk, alamat: formData.alamat,
             };
-            // Foto masuk
             let urlMasuk = null;
             if (formData.fotoAbsenMasuk) {
                 urlMasuk = await processPhoto('fotoAbsenMasuk', { ...baseInfo, waktu: formData.jamAbsenMasuk });
             }
-            // Foto pulang (hanya jika Absen In)
             let urlPulang = null;
             if (formData.statusAbsenMasuk === 'Absen In' && formData.fotoAbsenPulang) {
                 urlPulang = await processPhoto('fotoAbsenPulang', {
@@ -431,7 +475,6 @@ export default function InputAbsen() {
                     tagLokasi: formData.tagLokasiPulang, waktu: formData.jamAbsenPulang,
                 });
             }
-
             const dataToSave = {
                 ...formData,
                 fotoAbsenMasuk: urlMasuk || formData.fotoAbsenMasuk,
@@ -441,7 +484,6 @@ export default function InputAbsen() {
             };
             if (isEditMode) await set(ref(db, `absen_data/${editingId}`), dataToSave);
             else await set(push(ref(db, 'absen_data')), dataToSave);
-
             setMessage({ type: 'success', text: 'Absen tersimpan! Foto berwatermark sudah di-upload & di-download.' });
             rawFilesRef.current = {};
             setTimeout(() => { setView('list'); setEditingId(null); setFormData(getInitialFormData(user)); }, 1500);
@@ -458,7 +500,7 @@ export default function InputAbsen() {
                     📷 Kamera
                     <input type="file" hidden accept="image/*" capture="environment" onChange={(e) => handleFile(e, field)} />
                 </label>
-                
+
             </Box>
             {uploading[field] !== undefined && (
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, mb: 1 }}>
@@ -510,8 +552,8 @@ export default function InputAbsen() {
         return (
             <Box>
                 <Box sx={{ mb: 2 }}>
-                    <Typography sx={{ fontSize: 20, fontWeight: 800, color: '#1A1A1A', mb: 0.5 }}>Riwayat Absen</Typography>
-                    <Typography sx={{ fontSize: 12, color: '#8B95A5' }}>Kelola absensi harian Anda - Area {user?.area || '-'}</Typography>
+                    <Typography sx={{ fontSize: 20, fontWeight: 800, color: '#1A1A1A', mb: 0.5 }}>Riwayat Absen Saya</Typography>
+                    <Typography sx={{ fontSize: 12, color: '#8B95A5' }}>Kelola absensi harian Anda - {user?.nama || user?.area || '-'}</Typography>
                 </Box>
                 {message.text && <Alert severity={message.type} sx={{ mb: 2, borderRadius: 2, fontSize: 12 }}>{message.text}</Alert>}
                 <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
@@ -602,7 +644,7 @@ export default function InputAbsen() {
                         </CardContent>
                     </Card>
                 ) : filteredAbsen.length === 0 ? (
-                    <Card sx={cardStyle}><CardContent sx={{ p: 4, textAlign: 'center' }}><Typography sx={{ fontSize: 13, color: '#8B95A5' }}>Tidak ada data absen untuk periode ini.</Typography></CardContent></Card>
+                    <Card sx={cardStyle}><CardContent sx={{ p: 4, textAlign: 'center' }}><Typography sx={{ fontSize: 13, color: '#8B95A5' }}>Belum ada riwayat absen untuk {user?.nama || 'Anda'}.</Typography></CardContent></Card>
                 ) : (
                     filteredAbsen.map((absen) => {
                         const masuk = absen.statusAbsenMasuk || '-';
@@ -626,6 +668,7 @@ export default function InputAbsen() {
                                                 {absen.jamAbsenMasuk && `Masuk: ${absen.jamAbsenMasuk}`}
                                                 {absen.jamAbsenPulang && ` | Pulang: ${absen.jamAbsenPulang}`}
                                             </Typography>
+                                            <Typography sx={{ fontSize: 10, color: '#8B95A5', mt: 0.25 }}>{absen.namaPersonil || absen.userid || '-'}</Typography>
                                         </Box>
                                         <IconButton sx={{ color: BLUE, bgcolor: BLUE_SOFT, width: 36, height: 36 }}><EditIcon sx={{ fontSize: 18 }} /></IconButton>
                                     </Box>
@@ -662,15 +705,48 @@ export default function InputAbsen() {
                 {/* 1. Info Personil */}
                 <Card sx={cardStyle}>
                     <CardContent sx={{ p: 2.5 }}>
-                        <Typography sx={sectionTitleStyle}><Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: BLUE }} /> 1. Info Personil (Otomatis)</Typography>
+                        <Typography sx={sectionTitleStyle}><Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: BLUE }} /> 1. Info Personil</Typography>
                         <Grid container spacing={1.5}>
-                            <Grid size={6}><TextField label="Tanggal" value={formData.tanggal} disabled size="small" fullWidth sx={tfDisabled} InputLabelProps={{ shrink: true }} /></Grid>
-                            <Grid size={6}><TextField label="Bulan" value={formData.bulan} disabled size="small" fullWidth sx={tfDisabled} InputLabelProps={{ shrink: true }} /></Grid>
-                            <Grid size={6}><TextField label="Tahun" value={formData.tahun} disabled size="small" fullWidth sx={tfDisabled} InputLabelProps={{ shrink: true }} /></Grid>
-                            <Grid size={6}><TextField label="User ID" value={formData.userid} disabled size="small" fullWidth sx={tfDisabled} InputLabelProps={{ shrink: true }} /></Grid>
-                            <Grid size={12}><TextField label="Nama Personil" value={formData.namaPersonil} disabled size="small" fullWidth sx={tfDisabled} InputLabelProps={{ shrink: true }} /></Grid>
-                            <Grid size={6}><TextField label="Role" value={formData.role} disabled size="small" fullWidth sx={tfDisabled} InputLabelProps={{ shrink: true }} /></Grid>
-                            <Grid size={6}><TextField label="Area" value={formData.area} disabled size="small" fullWidth sx={tfDisabled} InputLabelProps={{ shrink: true }} /></Grid>
+                            <Grid size={6}>
+                                <TextField label="Tanggal" value={formData.tanggal} disabled size="small" fullWidth sx={tfDisabled} InputLabelProps={{ shrink: true }} />
+                            </Grid>
+                            <Grid size={6}>
+                                <TextField label="Bulan" value={formData.bulan} disabled size="small" fullWidth sx={tfDisabled} InputLabelProps={{ shrink: true }} />
+                            </Grid>
+                            <Grid size={6}>
+                                <TextField label="Tahun" value={formData.tahun} disabled size="small" fullWidth sx={tfDisabled} InputLabelProps={{ shrink: true }} />
+                            </Grid>
+                            <Grid size={6}>
+                                <FormControl fullWidth size="small" sx={{ mb: 1.5 }}>
+                                    <InputLabel sx={{ fontSize: 11 }}>User ID *</InputLabel>
+                                    <Select
+                                        value={formData.userid || ''}
+                                        onChange={handleUserIdChange}
+                                        label="User ID *"
+                                        disabled={loadingUser || isEditMode}
+                                        sx={{ fontSize: 13, borderRadius: 2 }}
+                                        displayEmpty
+                                    >
+                                        <MenuItem value="" disabled>
+                                            {loadingUser ? 'Memuat daftar user...' : '-- Pilih User ID --'}
+                                        </MenuItem>
+                                        {daftarUser.map(u => (
+                                            <MenuItem key={u.uid} value={u.uid} sx={{ fontSize: 12 }}>
+                                                {u.userid || u.uid} - {u.nama || u.namaPersonil || '-'}
+                                            </MenuItem>
+                                        ))}
+                                    </Select>
+                                </FormControl>
+                            </Grid>
+                            <Grid size={12}>
+                                <TextField label="Nama Personil" value={formData.namaPersonil} disabled size="small" fullWidth sx={tfDisabled} InputLabelProps={{ shrink: true }} placeholder={formData.userid ? '' : 'Pilih User ID dulu'} />
+                            </Grid>
+                            <Grid size={6}>
+                                <TextField label="Role" value={formData.role} disabled size="small" fullWidth sx={tfDisabled} InputLabelProps={{ shrink: true }} placeholder={formData.userid ? '' : 'Pilih User ID dulu'} />
+                            </Grid>
+                            <Grid size={6}>
+                                <TextField label="Area" value={formData.area} disabled size="small" fullWidth sx={tfDisabled} InputLabelProps={{ shrink: true }} placeholder={formData.userid ? '' : 'Pilih User ID dulu'} />
+                            </Grid>
                             <Grid size={12}>
                                 <TextField label="Alamat Lengkap" value={formData.alamat} disabled size="small" fullWidth sx={tfDisabled} InputLabelProps={{ shrink: true }} multiline rows={2}
                                     placeholder="Terisi otomatis dari GPS"
