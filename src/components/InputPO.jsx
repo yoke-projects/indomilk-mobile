@@ -64,7 +64,7 @@ const compressImage = (file, maxWidth = 800, quality = 0.6) => {
 
 /* ================= WARNA & STYLE ================= */
 const BLUE = '#0054A6', BLUE_DARK = '#003d7a', BLUE_SOFT = '#e3f2fd';
-const GREEN = '#4CAF50', ORANGE = '#FF9800';
+const GREEN = '#4CAF50', ORANGE = '#FF9800', RED = '#EF4444';
 const cardStyle = { borderRadius: 3, border: '1px solid #E8ECF1', boxShadow: '0 2px 12px rgba(0,0,0,0.04)', mb: 1.5 };
 const sectionTitleStyle = { fontSize: 13, fontWeight: 700, color: '#1A1A1A', mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 };
 const tfNormal = { mb: 1.5, '& .MuiOutlinedInput-root': { fontSize: 13, borderRadius: 2, bgcolor: 'white' }, '& .MuiInputLabel-root': { fontSize: 11, color: '#8B95A5' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E8ECF1' } };
@@ -152,7 +152,6 @@ export default function InputPO() {
         const unsub = onValue(ref(db, 'users'), (snap) => {
             const data = snap.val();
             const list = data ? Object.keys(data).map(uid => ({ uid, ...(data[uid] || {}) })) : [];
-            // Tambah user login jika belum ada
             const loginUid = user?.uid || user?.userid || '';
             if (loginUid && !list.some(u => u.uid === loginUid)) {
                 list.unshift({
@@ -298,16 +297,28 @@ export default function InputPO() {
     const onEdit = (po) => { setEditingId(po.id); setFormData({ ...po, tanggal: toDMY(po.tanggal) || toDMY(new Date()) }); setView('form'); setMessage({ type: '', text: '' }); };
     const onNew = () => { setEditingId(null); setFormData(getInitialFormData(user)); setView('form'); setMessage({ type: '', text: '' }); };
 
+    /* ---------- VALIDASI MANDATORY ---------- */
+    const validateForm = () => {
+        const errors = [];
+        if (!formData.userid) errors.push('User ID wajib dipilih');
+        if (!formData.namaSekolah) errors.push('Nama Sekolah wajib diisi');
+        if (!formData.namaKantin) errors.push('Nama Kantin wajib diisi');
+        if (!formData.nomorPO) errors.push('Nomor PO wajib diisi');
+        if (!formData.fotoSuratPO) errors.push('Foto Surat PO wajib diupload');
+        if (!formData.estimasiPengiriman) errors.push('Estimasi Pengiriman wajib diisi');
+        return errors;
+    };
+
     const onSubmit = async (e) => {
         e.preventDefault(); setLoadingSubmit(true); setMessage({ type: '', text: '' });
-        if (!formData.userid) {
-            setMessage({ type: 'error', text: 'User ID wajib dipilih.' });
-            setLoadingSubmit(false); return;
+
+        const errors = validateForm();
+        if (errors.length > 0) {
+            setMessage({ type: 'error', text: errors.join('. ') + '.' });
+            setLoadingSubmit(false);
+            return;
         }
-        if (!formData.namaSekolah || !formData.namaKantin || !formData.nomorPO) {
-            setMessage({ type: 'error', text: 'Sekolah, Kantin, Nomor PO wajib diisi.' });
-            setLoadingSubmit(false); return;
-        }
+
         try {
             const totals = calculateAllTotals(formData);
             const dataToSave = { ...formData, ...totals, tanggal: toDMY(formData.tanggal) };
@@ -320,9 +331,11 @@ export default function InputPO() {
     };
 
     /* ---------- UPLOAD WIDGET ---------- */
-    const Upload = ({ field, label }) => (
+    const Upload = ({ field, label, mandatory = false }) => (
         <Box sx={{ mb: 1.5 }}>
-            <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 0.75, textAlign: 'center' }}>{label}</Typography>
+            <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 0.75, textAlign: 'center' }}>
+                {label} {mandatory && <span style={{ color: RED }}>*</span>}
+            </Typography>
             <Box sx={{ display: 'flex', gap: 1, mb: 1 }}>
                 <label style={{ flex: 1, border: '2px dashed #D1D5DB', background: '#F9FAFB', color: BLUE, borderRadius: 12, padding: '10px 8px', fontSize: 11, fontWeight: 600, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
                     📷 Kamera
@@ -421,8 +434,6 @@ export default function InputPO() {
                         <Grid size={6}><TextField label="Bulan" value={formData.bulan} disabled size="small" fullWidth sx={tfDisabled} /></Grid>
                         <Grid size={6}><TextField label="Tahun" value={formData.tahun} disabled size="small" fullWidth sx={tfDisabled} /></Grid>
                         <Grid size={12}><Divider sx={{ my: 1 }} /></Grid>
-
-                        {/* ✅ DROPDOWN USER ID (WAJIB, DEFAULT KOSONG) */}
                         <Grid size={12}>
                             <FormControl fullWidth size="small" sx={{ mb: 1.5 }}>
                                 <InputLabel sx={{ fontSize: 11 }}>User ID *</InputLabel>
@@ -445,8 +456,6 @@ export default function InputPO() {
                                 </Select>
                             </FormControl>
                         </Grid>
-
-                        {/* ✅ AUTO-FILL (DISABLED) */}
                         <Grid size={12}>
                             <TextField label="Nama Personil" value={formData.namaPersonil} disabled size="small" fullWidth sx={tfDisabled} placeholder={formData.userid ? '' : 'Pilih User ID dulu'} />
                         </Grid>
@@ -503,10 +512,23 @@ export default function InputPO() {
                     </Box>
                 </CardContent></Card>
 
+                {/* ✅ SECTION 5: FOTO SURAT PO & ESTIMASI (WAJIB) */}
                 <Card sx={cardStyle}><CardContent sx={{ p: 2.5 }}>
-                    <Typography sx={sectionTitleStyle}><Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#EC4899' }} /> 5. Foto Surat PO & Estimasi</Typography>
-                    <Upload field="fotoSuratPO" label="Foto Surat PO" />
-                    <TextField label="Estimasi Pengiriman" name="estimasiPengiriman" type="date" value={formData.estimasiPengiriman} onChange={handleChange} size="small" fullWidth InputLabelProps={{ shrink: true }} disabled={isEditMode} sx={isEditMode ? tfDisabled : tfNormal} />
+                    <Typography sx={sectionTitleStyle}><Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#EC4899' }} /> 5. Foto Surat PO & Estimasi <span style={{ color: RED }}>*</span></Typography>
+                    <Upload field="fotoSuratPO" label="Foto Surat PO" mandatory={true} />
+                    <TextField
+                        label="Estimasi Pengiriman *"
+                        name="estimasiPengiriman"
+                        type="date"
+                        value={formData.estimasiPengiriman}
+                        onChange={handleChange}
+                        size="small"
+                        fullWidth
+                        InputLabelProps={{ shrink: true }}
+                        disabled={isEditMode}
+                        required
+                        sx={isEditMode ? tfDisabled : tfNormal}
+                    />
                 </CardContent></Card>
 
                 <Button type="submit" variant="contained" fullWidth disabled={loadingSubmit} sx={{ bgcolor: BLUE, '&:hover': { bgcolor: BLUE_DARK }, borderRadius: 2, textTransform: 'none', fontWeight: 700, fontSize: 14, py: 1.5, boxShadow: '0 4px 16px rgba(0,84,166,0.25)', mb: 2 }}>
