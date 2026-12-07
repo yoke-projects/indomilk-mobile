@@ -537,7 +537,7 @@ export default function InputKirim() {
             {/* Info */}
             <Box sx={{ mb: 2, p: 1.5, bgcolor: '#EFF6FF', borderRadius: 2, border: '1px solid #BFDBFE' }}>
                 <Typography sx={{ fontSize: 10, color: '#1E40AF', lineHeight: 1.5 }}>
-                    {activeTab === 'belum' && '📦 PO yang belum ada record pengiriman. Klik untuk input pengiriman pertama.'}
+                    
                     {activeTab === 'partial' && '⚠️ PO yang sudah ada pengiriman tapi qty belum penuh. Klik untuk lihat history + input tambahan (akumulasi).'}
                     {activeTab === 'full' && '✅ PO yang qty terkirim = qty order. Klik untuk lihat history.'}
                 </Typography>
@@ -613,7 +613,7 @@ export default function InputKirim() {
 
                                 <Box sx={{ mt: 1, textAlign: 'center' }}>
                                     <Typography sx={{ fontSize: 10, color: activeTab === 'full' ? GREEN : BLUE, fontWeight: 600 }}>
-                                        {activeTab === 'full' ? '📜 Klik untuk lihat history' : activeTab === 'partial' ? '📜 Klik untuk lihat history + input' : '✏️ Klik untuk input pengiriman'}
+                                        {activeTab === 'full' ? '📜 Klik untuk lihat history' : activeTab === 'partial' ? '📜 Klik untuk lihat history + input' : 'Klik untuk input pengiriman'}
                                     </Typography>
                                 </Box>
                             </CardContent>
