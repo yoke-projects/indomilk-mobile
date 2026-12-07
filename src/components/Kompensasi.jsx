@@ -4,7 +4,8 @@ import {
     TextField, CircularProgress, Alert, Box, Typography,
     Card, CardContent, Chip, IconButton, Dialog, DialogContent,
     DialogTitle, Button, FormControlLabel, Checkbox, Divider,
-    ToggleButton, ToggleButtonGroup
+    ToggleButton, ToggleButtonGroup,
+    Select, MenuItem, InputLabel, FormControl
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import ZoomInIcon from '@mui/icons-material/ZoomIn';
@@ -14,35 +15,30 @@ import SearchIcon from '@mui/icons-material/Search';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import SaveIcon from '@mui/icons-material/Save';
 import HistoryIcon from '@mui/icons-material/History';
+import PersonIcon from '@mui/icons-material/Person';
 import { db } from '../firebase';
-import { ref, query, orderByChild, equalTo, get, set } from 'firebase/database';
+import { ref, query, orderByChild, equalTo, get, set, onValue } from 'firebase/database';
 import { useAuth } from '../context/AuthContext';
 import { uploadToCloudinary } from '../utils/cloudinary';
 
 /* ================= HELPER TANGGAL (ROBUST) ================= */
 const pad = (n) => String(n).padStart(2, '0');
-
 const parseTanggal = (str) => {
     if (!str) return null;
     if (str instanceof Date) return isNaN(str) ? null : str;
     const s = String(str).trim();
-
-    // ISO: yyyy-mm-dd
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
         const [y, m, d] = s.split('-').map(Number);
         return new Date(y, m - 1, d);
     }
-    // DMY: dd/mm/yyyy
     if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) {
         const [d, m, y] = s.split('/').map(Number);
         return new Date(y, m - 1, d);
     }
-    // ISO datetime
     if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
         const d = new Date(s);
         return isNaN(d) ? null : d;
     }
-    // Excel serial
     if (typeof str === 'number' || /^\d{5}(\.\d+)?$/.test(s)) {
         const serial = Number(str);
         if (serial >= 30000 && serial < 60000) {
@@ -54,7 +50,6 @@ const parseTanggal = (str) => {
     const d = new Date(s);
     return isNaN(d) ? null : d;
 };
-
 const toDMY = (v) => {
     if (!v) return '-';
     if (typeof v === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(v)) return v;
@@ -62,7 +57,6 @@ const toDMY = (v) => {
     if (d) return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
     return String(v);
 };
-
 const isTodayOrBefore = (v) => {
     const d = parseTanggal(v);
     if (!d) return false;
@@ -107,7 +101,6 @@ const tfStyle = {
 };
 
 /* ================= HELPER: GROUP PO UNIK ================= */
-// Group records by nomorPO, return 1 item per PO dengan info akumulasi
 const groupPOUnik = (poKirimList) => {
     const map = {};
     poKirimList.forEach(p => {
@@ -121,33 +114,23 @@ const groupPOUnik = (poKirimList) => {
                 tanggal: p.tanggal,
                 tanggalPODatang: p.tanggalPODatang,
                 area: p.area,
-                // Ambil record terbaru sebagai "representative"
                 latestRecord: p,
-                // Kumpulkan semua records
                 allRecords: [p],
-                // Akumulasi qty
                 totalQtyTerkirim: Number(p.totalQty) || 0,
-                // Status kompensasi: jika salah satu sudah, anggap sudah
                 kompensasiDiberikan: p.kompensasiDiberikan === true,
-                // Data kompensasi dari record yang sudah ada
                 jenisKompensasi: p.jenisKompensasi || '',
                 jumlahKompensasi: p.jumlahKompensasi || 0,
                 fotoKompensasi: p.fotoKompensasi || '',
                 catatanKompensasi: p.catatanKompensasi || '',
-                // ID dari record yang punya data kompensasi (untuk update)
                 kompensasiRecordId: p.kompensasiDiberikan ? p.id : null,
             };
         } else {
             const existing = map[key];
             existing.allRecords.push(p);
             existing.totalQtyTerkirim += Number(p.totalQty) || 0;
-
-            // Update latest record (berdasarkan timestamp)
             const existingTs = new Date(existing.latestRecord.timestamp || 0);
             const newTs = new Date(p.timestamp || 0);
             if (newTs > existingTs) existing.latestRecord = p;
-
-            // Jika record ini punya data kompensasi, pakai
             if (p.kompensasiDiberikan === true) {
                 existing.kompensasiDiberikan = true;
                 existing.jenisKompensasi = p.jenisKompensasi || existing.jenisKompensasi;
@@ -169,6 +152,8 @@ const groupPOUnik = (poKirimList) => {
 export default function Kompensasi() {
     const { user } = useAuth();
     const [poKirimList, setPoKirimList] = useState([]);
+    const [daftarUser, setDaftarUser] = useState([]);
+    const [loadingUser, setLoadingUser] = useState(false);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
@@ -178,10 +163,59 @@ export default function Kompensasi() {
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState({ type: '', text: '' });
     const [kompensasiDiberikan, setKompensasiDiberikan] = useState(false);
+    const [userId, setUserId] = useState('');
+    const [namaPersonil, setNamaPersonil] = useState('');
+    const [role, setRole] = useState('');
+    const [area, setArea] = useState('');
     const [jenisKompensasi, setJenisKompensasi] = useState('');
     const [jumlahKompensasi, setJumlahKompensasi] = useState('');
     const [fotoKompensasi, setFotoKompensasi] = useState('');
     const [catatanKompensasi, setCatatanKompensasi] = useState('');
+
+    /* ---------- FETCH DAFTAR USER UNTUK DROPDOWN ---------- */
+    useEffect(() => {
+        setLoadingUser(true);
+        const unsub = onValue(ref(db, 'users'), (snap) => {
+            const data = snap.val();
+            const list = data ? Object.keys(data).map(uid => ({ uid, ...(data[uid] || {}) })) : [];
+            const loginUid = user?.uid || user?.userid || '';
+            if (loginUid && !list.some(u => u.uid === loginUid)) {
+                list.unshift({
+                    uid: loginUid,
+                    userid: user?.userid || loginUid,
+                    nama: user?.nama || user?.namaPersonil || '',
+                    role: user?.role || '',
+                    area: user?.area || '',
+                    region: user?.region || '',
+                });
+            }
+            list.sort((a, b) => String(a.nama || a.namaPersonil || '').localeCompare(String(b.nama || b.namaPersonil || '')));
+            setDaftarUser(list);
+            setLoadingUser(false);
+        }, (err) => {
+            console.error('Gagal fetch users:', err);
+            setDaftarUser([]);
+            setLoadingUser(false);
+        });
+        return () => unsub();
+    }, [user]);
+
+    /* ---------- AUTO-FILL SAAT USER ID DIPILIH ---------- */
+    const handleUserIdChange = (e) => {
+        const uid = e.target.value;
+        const u = daftarUser.find(x => x.uid === uid);
+        if (u) {
+            setUserId(u.userid || u.uid);
+            setNamaPersonil(u.nama || u.namaPersonil || '');
+            setRole(u.role || '');
+            setArea(u.area || '');
+        } else {
+            setUserId('');
+            setNamaPersonil('');
+            setRole('');
+            setArea('');
+        }
+    };
 
     /* ---------- FETCH PO_KIRIM_DATA (FILTER BY AREA) ---------- */
     const fetchPOKirim = async () => {
@@ -200,7 +234,7 @@ export default function Kompensasi() {
     /* ---------- GROUP PO UNIK ---------- */
     const poUnikList = useMemo(() => groupPOUnik(poKirimList), [poKirimList]);
 
-    /* ---------- FILTERED LIST (tanggalPODatang <= today + search + status) ---------- */
+    /* ---------- FILTERED LIST ---------- */
     const filteredPOs = useMemo(() => {
         return poUnikList
             .filter(p => isTodayOrBefore(p.latestRecord.tanggalPODatang))
@@ -259,24 +293,27 @@ export default function Kompensasi() {
     /* ---------- SIMPAN KOMPENSASI ---------- */
     const handleSave = async () => {
         if (!selectedPO) return;
+        if (!userId) {
+            setMessage({ type: 'error', text: 'User ID wajib dipilih.' });
+            return;
+        }
         setSaving(true); setMessage({ type: '', text: '' });
         try {
-            // Update semua record PO ini dengan data kompensasi yang sama
-            // (supaya konsisten, semua record PO punya data kompensasi yang sama)
             const updateData = {
                 kompensasiDiberikan,
+                userId,
+                namaPersonil,
+                role,
+                area,
                 jenisKompensasi,
                 jumlahKompensasi: jumlahKompensasi ? Number(jumlahKompensasi) : 0,
                 fotoKompensasi,
                 catatanKompensasi,
             };
-
-            // Update semua record PO ini
             const promises = selectedPO.allRecords.map(rec =>
                 set(ref(db, `po_kirim_data/${rec.id}`), { ...rec, ...updateData })
             );
             await Promise.all(promises);
-
             setMessage({ type: 'success', text: 'Kompensasi berhasil disimpan!' });
             await fetchPOKirim();
             setTimeout(() => { closeDetail(); }, 1000);
@@ -454,6 +491,36 @@ export default function Kompensasi() {
 
                             <Divider sx={{ my: 1.5 }} />
 
+                            {/* ✅ DROPDOWN USER ID (WAJIB) */}
+                            <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#1A1A1A', mb: 1 }}>👤 Personil Kompensasi *</Typography>
+                            <FormControl fullWidth size="small" sx={{ mb: 1.5 }}>
+                                <InputLabel sx={{ fontSize: 11 }}>User ID *</InputLabel>
+                                <Select
+                                    value={userId || ''}
+                                    onChange={handleUserIdChange}
+                                    label="User ID *"
+                                    disabled={loadingUser}
+                                    sx={{ fontSize: 13, borderRadius: 2 }}
+                                    displayEmpty
+                                >
+                                    <MenuItem value="" disabled>
+                                        {loadingUser ? 'Memuat daftar user...' : '-- Pilih User ID --'}
+                                    </MenuItem>
+                                    {daftarUser.map(u => (
+                                        <MenuItem key={u.uid} value={u.uid} sx={{ fontSize: 12 }}>
+                                            {u.userid || u.uid} - {u.nama || u.namaPersonil || '-'}
+                                        </MenuItem>
+                                    ))}
+                                </Select>
+                            </FormControl>
+
+                            {/* ✅ AUTO-FILL (DISABLED) */}
+                            <TextField label="Nama Personil" value={namaPersonil} disabled size="small" fullWidth sx={tfStyle} placeholder={userId ? '' : 'Pilih User ID dulu'} />
+                            <TextField label="Role" value={role} disabled size="small" fullWidth sx={tfStyle} placeholder={userId ? '' : 'Pilih User ID dulu'} />
+                            <TextField label="Area" value={area} disabled size="small" fullWidth sx={tfStyle} placeholder={userId ? '' : 'Pilih User ID dulu'} />
+
+                            <Divider sx={{ my: 1.5 }} />
+
                             {/* CHECKBOX KOMPENSASI */}
                             <FormControlLabel
                                 control={
@@ -518,21 +585,21 @@ export default function Kompensasi() {
                                 variant="contained"
                                 fullWidth
                                 onClick={handleSave}
-                                disabled={saving || !kompensasiDiberikan}
+                                disabled={saving || !kompensasiDiberikan || !userId}
                                 startIcon={saving ? <CircularProgress size={18} color="inherit" /> : <SaveIcon />}
                                 sx={{
                                     mt: 1,
-                                    bgcolor: !kompensasiDiberikan ? '#9CA3AF' : BLUE,
-                                    '&:hover': { bgcolor: !kompensasiDiberikan ? '#9CA3AF' : BLUE_DARK },
+                                    bgcolor: (!kompensasiDiberikan || !userId) ? '#9CA3AF' : BLUE,
+                                    '&:hover': { bgcolor: (!kompensasiDiberikan || !userId) ? '#9CA3AF' : BLUE_DARK },
                                     borderRadius: 2,
                                     textTransform: 'none',
                                     fontWeight: 700,
                                     fontSize: 13,
                                     py: 1.2,
-                                    boxShadow: kompensasiDiberikan ? '0 4px 12px rgba(0,84,166,0.2)' : 'none',
+                                    boxShadow: (kompensasiDiberikan && userId) ? '0 4px 12px rgba(0,84,166,0.2)' : 'none',
                                 }}
                             >
-                                {saving ? 'Menyimpan...' : (!kompensasiDiberikan ? 'Centang dulu "Kompensasi Sudah Diberikan"' : 'Simpan Kompensasi')}
+                                {saving ? 'Menyimpan...' : (!kompensasiDiberikan ? 'Centang dulu "Kompensasi Sudah Diberikan"' : (!userId ? 'Pilih User ID dulu' : 'Simpan Kompensasi'))}
                             </Button>
                         </>
                     )}
