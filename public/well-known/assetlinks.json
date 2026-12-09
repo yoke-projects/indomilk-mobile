@@ -1,8 +1,0 @@
-[{
-      "relation": ["delegate_permission/common.handle_all_urls"],
-      "target": {
-        "namespace": "android_app",
-        "package_name": "app.vercel.indomilk_mobile_liart.twa",
-        "sha256_cert_fingerprints": ["97:B6:A0:87:A0:77:EB:BD:28:A3:63:BE:8E:FC:4D:0E:AB:D2:2B:27:80:3E:43:9B:5F:53:4A:A6:60:2E:6F:BE"]
-      }
-    }]
