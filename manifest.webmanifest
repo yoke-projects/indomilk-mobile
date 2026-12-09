@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Indomilk Monitoring",
-  "short_name": "Indomilk",
+  "name": "GZ App",
+  "short_name": "GZ App",
   "description": "Aplikasi monitoring survey, PO, pengiriman, POSM dan personil Indomilk.",
   "start_url": "/",
   "scope": "/",
