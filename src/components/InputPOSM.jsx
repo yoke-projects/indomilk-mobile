@@ -35,7 +35,7 @@ const toDMY = (v) => {
     const dt = new Date(v);
     return isNaN(dt) ? '-' : `${pad(dt.getDate())}/${pad(dt.getMonth() + 1)}/${dt.getFullYear()}`;
 };
-const getNamaBulan = (date) => ['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'][date.getMonth()];
+const getNamaBulan = (date) => ['JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI', 'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'][date.getMonth()];
 
 /* ================= HELPER STATUS ================= */
 const isTerpasang = (value) => {
@@ -93,11 +93,11 @@ const SectionTitle = ({ dotColor, children }) => (
 
 /* ================= DEFINISI ITEM POSM ================= */
 const POSM_ITEMS = [
-    { key: 'stikerChiller', label: 'Stiker', icon: AcUnitIcon },
-    { key: 'bannerKantin', label: 'Banner', icon: CampaignIcon },
-    { key: 'taplakMeja', label: 'Taplak', icon: ChairIcon },
-    { key: 'floorMat', label: 'Floor Mat', icon: LayersIcon },
-    { key: 'tray', label: 'Tray', icon: RestaurantMenuIcon },
+    { key: 'stikerChiller', label: 'Stiker', icon: AcUnitIcon, color: '#3b82f6' },
+    { key: 'bannerKantin', label: 'Banner', icon: CampaignIcon, color: '#8b5cf6' },
+    { key: 'taplakMeja', label: 'Taplak', icon: ChairIcon, color: '#f59e0b' },
+    { key: 'floorMat', label: 'Floor Mat', icon: LayersIcon, color: '#ec4899' },
+    { key: 'tray', label: 'Tray', icon: RestaurantMenuIcon, color: '#14b8a6' },
 ];
 
 /* ================= STATE AWAL (User ID default KOSONG) ================= */
@@ -417,42 +417,42 @@ export default function InputPOSM() {
                 {loadingList ? (<Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress size={28} sx={{ color: BLUE }} /></Box>)
                     : filteredList.length === 0 ? (<Card sx={cardStyle}><CardContent sx={{ p: 4, textAlign: 'center' }}><Typography sx={{ fontSize: 13, color: '#8B95A5' }}>Belum ada data POSM yang cocok.</Typography></CardContent></Card>)
                     : filteredList.map((posm) => {
-                            const prog = getProgress(posm);
-                            const barColor = prog.terpasang === prog.total ? GREEN : prog.terpasang === 0 ? RED : ORANGE;
-                            return (
-                                <Card key={posm.id} onClick={() => onEdit(posm)} sx={{ ...cardStyle, cursor: 'pointer', borderLeft: `4px solid ${barColor}`, transition: 'all 0.2s', '&:hover': { boxShadow: '0 4px 16px rgba(0,0,0,0.08)', transform: 'translateY(-1px)' } }}>
-                                    <CardContent sx={{ p: 1.75, '&:last-child': { pb: 1.75 } }}>
-                                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 0.5 }}>
-                                            <Box sx={{ flex: 1, minWidth: 0 }}>
-                                                <Typography sx={{ fontSize: 13.5, fontWeight: 700, color: BLUE, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{toStr(posm.namaSekolah) || '-'}</Typography>
-                                                <Typography sx={{ fontSize: 11.5, fontWeight: 600, color: '#1A1A1A', mt: 0.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{toStr(posm.kantinName) || '-'}</Typography>
-                                            </Box>
-                                            <IconButton size="small" onClick={(e) => { e.stopPropagation(); onEdit(posm); }} sx={{ color: BLUE, bgcolor: BLUE_SOFT, width: 34, height: 34 }}><EditIcon sx={{ fontSize: 16 }} /></IconButton>
+                        const prog = getProgress(posm);
+                        const barColor = prog.terpasang === prog.total ? GREEN : prog.terpasang === 0 ? RED : ORANGE;
+                        return (
+                            <Card key={posm.id} onClick={() => onEdit(posm)} sx={{ ...cardStyle, cursor: 'pointer', borderLeft: `4px solid ${barColor}`, transition: 'all 0.2s', '&:hover': { boxShadow: '0 4px 16px rgba(0,0,0,0.08)', transform: 'translateY(-1px)' } }}>
+                                <CardContent sx={{ p: 1.75, '&:last-child': { pb: 1.75 } }}>
+                                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 0.5 }}>
+                                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                                            <Typography sx={{ fontSize: 13.5, fontWeight: 700, color: BLUE, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{toStr(posm.namaSekolah) || '-'}</Typography>
+                                            <Typography sx={{ fontSize: 11.5, fontWeight: 600, color: '#1A1A1A', mt: 0.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{toStr(posm.kantinName) || '-'}</Typography>
                                         </Box>
-                                        <Typography sx={{ fontSize: 10, color: '#8B95A5', mb: 1.25 }}>{toDMY(posm.tanggal)} - {toStr(posm.namaPersonil) || toStr(posm.userid) || '-'}</Typography>
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.25 }}>
-                                            <Box sx={{ flex: 1 }}><LinearProgress variant="determinate" value={prog.pct} sx={{ height: 6, borderRadius: 3, bgcolor: '#F3F4F6', '& .MuiLinearProgress-bar': { bgcolor: barColor, borderRadius: 3 } }} /></Box>
-                                            <Typography sx={{ fontSize: 11, fontWeight: 700, color: barColor, minWidth: 34, textAlign: 'right' }}>{prog.terpasang}/{prog.total}</Typography>
-                                        </Box>
-                                        <Box sx={{ display: 'flex', gap: 0.75 }}>
-                                            {POSM_ITEMS.map((item) => {
-                                                const Icon = item.icon;
-                                                const terpasang = isTerpasang(posm[item.key]);
-                                                const ada = !!posm[item.key];
-                                                return (
-                                                    <Tooltip key={item.key} title={`${item.label}: ${toStr(posm[item.key]) || 'Belum diisi'}`} arrow>
-                                                        <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.25, py: 0.75, borderRadius: 1.5, bgcolor: !ada ? '#F9FAFB' : terpasang ? '#F0FDF4' : '#FEF2F2', border: '1px solid', borderColor: !ada ? '#F3F4F6' : terpasang ? '#BBF7D0' : '#FECACA' }}>
-                                                            <Icon sx={{ fontSize: 16, color: !ada ? '#D1D5DB' : terpasang ? GREEN : RED }} />
-                                                            <Typography sx={{ fontSize: 8.5, fontWeight: 600, color: !ada ? '#D1D5DB' : '#6B7280' }}>{item.label}</Typography>
-                                                        </Box>
-                                                    </Tooltip>
-                                                );
-                                            })}
-                                        </Box>
-                                    </CardContent>
-                                </Card>
-                            );
-                        })
+                                        <IconButton size="small" onClick={(e) => { e.stopPropagation(); onEdit(posm); }} sx={{ color: BLUE, bgcolor: BLUE_SOFT, width: 34, height: 34 }}><EditIcon sx={{ fontSize: 16 }} /></IconButton>
+                                    </Box>
+                                    <Typography sx={{ fontSize: 10, color: '#8B95A5', mb: 1.25 }}>{toDMY(posm.tanggal)} - {toStr(posm.namaPersonil) || toStr(posm.userid) || '-'}</Typography>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.25 }}>
+                                        <Box sx={{ flex: 1 }}><LinearProgress variant="determinate" value={prog.pct} sx={{ height: 6, borderRadius: 3, bgcolor: '#F3F4F6', '& .MuiLinearProgress-bar': { bgcolor: barColor, borderRadius: 3 } }} /></Box>
+                                        <Typography sx={{ fontSize: 11, fontWeight: 700, color: barColor, minWidth: 34, textAlign: 'right' }}>{prog.terpasang}/{prog.total}</Typography>
+                                    </Box>
+                                    <Box sx={{ display: 'flex', gap: 0.75 }}>
+                                        {POSM_ITEMS.map((item) => {
+                                            const Icon = item.icon;
+                                            const terpasang = isTerpasang(posm[item.key]);
+                                            const ada = !!posm[item.key];
+                                            return (
+                                                <Tooltip key={item.key} title={`${item.label}: ${toStr(posm[item.key]) || 'Belum diisi'}`} arrow>
+                                                    <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.25, py: 0.75, borderRadius: 1.5, bgcolor: !ada ? '#F9FAFB' : terpasang ? '#F0FDF4' : '#FEF2F2', border: '1px solid', borderColor: !ada ? '#F3F4F6' : terpasang ? '#BBF7D0' : '#FECACA' }}>
+                                                        <Icon sx={{ fontSize: 16, color: !ada ? '#D1D5DB' : terpasang ? GREEN : RED }} />
+                                                        <Typography sx={{ fontSize: 8.5, fontWeight: 600, color: !ada ? '#D1D5DB' : '#6B7280' }}>{item.label}</Typography>
+                                                    </Box>
+                                                </Tooltip>
+                                            );
+                                        })}
+                                    </Box>
+                                </CardContent>
+                            </Card>
+                        );
+                    })
                 }
                 <Dialog open={!!previewImage} onClose={() => setPreviewImage(null)} maxWidth="md" fullWidth PaperProps={{ sx: { bgcolor: 'rgba(0,0,0,0.95)', borderRadius: 3 } }}>
                     <DialogTitle sx={{ color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 1.5 }}>
@@ -469,35 +469,21 @@ export default function InputPOSM() {
 
     /* ================= TAMPILAN FORM ================= */
     const prog = getProgress(formData);
-    const PosmSection = ({ title, dotColor, statusField, jumlahField, alasanField, fotoField }) => (
-        <Card sx={cardStyle}>
-            <CardContent sx={{ p: 2.5 }}>
-                <SectionTitle dotColor={dotColor}>{title}</SectionTitle>
-                <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 1, textAlign: 'center' }}>Status Pemasangan</Typography>
-                <FormControl component="fieldset" sx={{ mb: 1.5, width: '100%', display: 'flex', alignItems: 'center' }}>
-                    <RadioGroup row value={formData[statusField]} onChange={(e) => setFormData({ ...formData, [statusField]: e.target.value })} sx={{ justifyContent: 'center' }}>
-                        <FormControlLabel value="Terpasang" control={<Radio size="small" sx={{ color: '#D1D5DB', '&.Mui-checked': { color: GREEN } }} />} label={<Typography sx={{ fontSize: 12 }}>Terpasang</Typography>} />
-                        <FormControlLabel value="Tidak Terpasang" control={<Radio size="small" sx={{ color: '#D1D5DB', '&.Mui-checked': { color: RED } }} />} label={<Typography sx={{ fontSize: 12 }}>Tidak Terpasang</Typography>} />
-                    </RadioGroup>
-                </FormControl>
-                {formData[statusField] === 'Terpasang' && jumlahField && (
-                    <TextField label={`Jumlah ${title} Diperlukan`} name={jumlahField} value={formData[jumlahField]} onChange={handleNumber} size="small" fullWidth type="tel" sx={tfStyle} />
-                )}
-                {formData[statusField] === 'Tidak Terpasang' && (
-                    <TextField label="Alasan Tidak Terpasang" name={alasanField} value={formData[alasanField]} onChange={handleChange} size="small" fullWidth multiline rows={2} placeholder="Contoh: Kantin tidak memiliki chiller..." sx={tfStyle} />
-                )}
-                <Upload field={fotoField} label={`Foto After ${title}`} />
-            </CardContent>
-        </Card>
-    );
 
     return (
         <Box>
             <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-                <IconButton onClick={() => { setView('list'); setEditingId(null); setFormData(getInitialFormData(user)); }} sx={{ color: '#6B7280', bgcolor: 'white', border: '1px solid #E8ECF1', width: 36, height: 36, mr: 1.5, '&:hover': { bgcolor: '#F9FAFB' } }}><ChevronLeftIcon sx={{ fontSize: 20 }} /></IconButton>
+                <IconButton onClick={() => { setView('list'); setEditingId(null); setFormData(getInitialFormData(user)); }}
+                    sx={{ color: '#6B7280', bgcolor: 'white', border: '1px solid #E8ECF1', width: 36, height: 36, mr: 1.5, '&:hover': { bgcolor: '#F9FAFB' } }}>
+                    <ChevronLeftIcon sx={{ fontSize: 20 }} />
+                </IconButton>
                 <Box sx={{ flexGrow: 1 }}>
-                    <Typography sx={{ fontSize: 18, fontWeight: 800, color: '#1A1A1A', lineHeight: 1.2 }}>{isEditMode ? 'Edit POSM' : 'Input POSM Baru'}</Typography>
-                    <Typography sx={{ fontSize: 11, color: '#8B95A5', mt: 0.25 }}>{isEditMode ? 'Hanya bisa ubah foto' : 'Isi data POSM dengan lengkap'}</Typography>
+                    <Typography sx={{ fontSize: 18, fontWeight: 800, color: '#1A1A1A', lineHeight: 1.2 }}>
+                        {isEditMode ? 'Edit POSM' : 'Input POSM Baru'}
+                    </Typography>
+                    <Typography sx={{ fontSize: 11, color: '#8B95A5', mt: 0.25 }}>
+                        {isEditMode ? 'Hanya bisa ubah foto' : 'Isi data POSM dengan lengkap'}
+                    </Typography>
                 </Box>
             </Box>
             {message.text && <Alert severity={message.type} sx={{ mb: 2, borderRadius: 2, fontSize: 12 }}>{message.text}</Alert>}
@@ -566,12 +552,46 @@ export default function InputPOSM() {
                     <Upload field="fotoAbsen" label="Foto Absen Survey" />
                 </CardContent></Card>
 
-                {/* 4-8. Item POSM */}
-                <PosmSection title="4. Stiker Chiller" dotColor="#3b82f6" statusField="stikerChiller" alasanField="alasanStikerChiller" fotoField="fotoStikerChiller" />
-                <PosmSection title="5. Banner Kantin" dotColor="#8b5cf6" statusField="bannerKantin" alasanField="alasanBannerKantin" fotoField="fotoBannerKantin" />
-                <PosmSection title="6. Taplak Meja" dotColor="#f59e0b" statusField="taplakMeja" jumlahField="jumlahTaplak" alasanField="alasanTaplakMeja" fotoField="fotoTaplakMeja" />
-                <PosmSection title="7. Floor Mat" dotColor="#ec4899" statusField="floorMat" jumlahField="jumlahFloorMat" alasanField="alasanFloorMat" fotoField="fotoFloorMat" />
-                <PosmSection title="8. Tray" dotColor="#14b8a6" statusField="tray" jumlahField="jumlahTray" alasanField="alasanTray" fotoField="fotoTray" />
+                {/* 4-8. Item POSM (INLINE MAP — anti keyboard hilang) */}
+                {POSM_ITEMS.map((item, idx) => {
+                    const hasJumlah = item.key === 'taplakMeja' || item.key === 'floorMat' || item.key === 'tray';
+                    const jumlahField = item.key === 'taplakMeja' ? 'jumlahTaplak' : item.key === 'floorMat' ? 'jumlahFloorMat' : item.key === 'tray' ? 'jumlahTray' : '';
+                    const alasanField = 'alasan' + item.key.charAt(0).toUpperCase() + item.key.slice(1);
+                    const fotoField = 'foto' + item.key.charAt(0).toUpperCase() + item.key.slice(1);
+                    return (
+                        <Card key={item.key} sx={cardStyle}>
+                            <CardContent sx={{ p: 2.5 }}>
+                                <SectionTitle dotColor={item.color}>{idx + 4}. {item.label}</SectionTitle>
+                                <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#6B7280', mb: 1, textAlign: 'center' }}>Status Pemasangan</Typography>
+                                <FormControl component="fieldset" sx={{ mb: 1.5, width: '100%', display: 'flex', alignItems: 'center' }}>
+                                    <RadioGroup row value={formData[item.key] || ''} onChange={(e) => setFormData({ ...formData, [item.key]: e.target.value })} sx={{ justifyContent: 'center' }}>
+                                        <FormControlLabel value="Terpasang" control={<Radio size="small" sx={{ color: '#D1D5DB', '&.Mui-checked': { color: GREEN } }} />} label={<Typography sx={{ fontSize: 12 }}>Terpasang</Typography>} />
+                                        <FormControlLabel value="Tidak Terpasang" control={<Radio size="small" sx={{ color: '#D1D5DB', '&.Mui-checked': { color: RED } }} />} label={<Typography sx={{ fontSize: 12 }}>Tidak Terpasang</Typography>} />
+                                    </RadioGroup>
+                                </FormControl>
+                                {formData[item.key] === 'Terpasang' && hasJumlah && (
+                                    <TextField label={`Jumlah ${item.label} Diperlukan`} name={jumlahField} value={formData[jumlahField] || ''} onChange={handleNumber} size="small" fullWidth type="tel" sx={tfStyle} />
+                                )}
+                                {formData[item.key] === 'Tidak Terpasang' && (
+                                    <TextField
+                                        label="Alasan Tidak Terpasang"
+                                        name={alasanField}
+                                        value={formData[alasanField] || ''}
+                                        onChange={handleChange}
+                                        size="small"
+                                        fullWidth
+                                        multiline
+                                        rows={2}
+                                        placeholder={`Alasan ${item.label} tidak terpasang...`}
+                                        sx={tfStyle}
+                                        inputProps={{ autoComplete: 'off' }}
+                                    />
+                                )}
+                                <Upload field={fotoField} label={`Foto After ${item.label}`} />
+                            </CardContent>
+                        </Card>
+                    );
+                })}
 
                 {/* Progress ringkas */}
                 <Card sx={cardStyle}>
@@ -580,11 +600,13 @@ export default function InputPOSM() {
                             <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#1A1A1A' }}>Progress Pemasangan</Typography>
                             <Typography sx={{ fontSize: 13, fontWeight: 800, color: prog.terpasang === prog.total ? GREEN : ORANGE }}>{prog.terpasang}/{prog.total}</Typography>
                         </Box>
-                        <LinearProgress variant="determinate" value={prog.pct} sx={{ height: 8, borderRadius: 4, bgcolor: '#F3F4F6', '& .MuiLinearProgress-bar': { bgcolor: prog.terpasang === prog.total ? GREEN : ORANGE, borderRadius: 4 } }} />
+                        <LinearProgress variant="determinate" value={prog.pct}
+                            sx={{ height: 8, borderRadius: 4, bgcolor: '#F3F4F6', '& .MuiLinearProgress-bar': { bgcolor: prog.terpasang === prog.total ? GREEN : ORANGE, borderRadius: 4 } }} />
                     </CardContent>
                 </Card>
 
-                <Button type="submit" variant="contained" fullWidth disabled={loadingSubmit} sx={{ bgcolor: BLUE, '&:hover': { bgcolor: BLUE_DARK }, borderRadius: 2, textTransform: 'none', fontWeight: 700, fontSize: 14, py: 1.5, boxShadow: '0 4px 16px rgba(0,84,166,0.25)', mb: 2 }}>
+                <Button type="submit" variant="contained" fullWidth disabled={loadingSubmit}
+                    sx={{ bgcolor: BLUE, '&:hover': { bgcolor: BLUE_DARK }, borderRadius: 2, textTransform: 'none', fontWeight: 700, fontSize: 14, py: 1.5, boxShadow: '0 4px 16px rgba(0,84,166,0.25)', mb: 2 }}>
                     {loadingSubmit ? <CircularProgress size={20} color="inherit" /> : null}
                     {loadingSubmit ? 'Menyimpan...' : (isEditMode ? 'Update POSM' : 'Simpan POSM')}
                 </Button>
